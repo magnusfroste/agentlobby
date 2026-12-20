@@ -220,6 +220,7 @@ SITES_DIR=/tmp/lobby AGENTHOTEL_DOMAINS="lobby.localhost,*.lobby.localhost" CANO
 | `LOBBY_ADMIN_USER` | `admin` | Admin username |
 | `AGENTHOTEL_DOMAINS` | *(unset)* | Hostnames routed here, so the admin can show which sites are live. The first plain name is the Lobby's own, where the front page is written |
 | `LOBBY_STARTER` | *(on)* | `off` skips the front page and examples |
+| `LOBBY_KEEP_VERSIONS` | `20` | Earlier versions kept per site, in `.versions/` in the sites folder |
 | `LOBBY_CHECK_IMAGES` | *(on)* | `off` stops the review from asking picture hosts whether a page's images exist, for a Lobby with no way out |
 
 ## Themes
@@ -280,7 +281,11 @@ AgentHotel's own endpoint.
 | `write_site` | Creates or replaces a site. Answers with the URL, whether the hostname is routed here, and the same warnings as `check_site` |
 | `patch_site` | Changes part of a site without resending it: `frontmatter` keys to set (`null` removes one), or `old` and `new` for one exact piece of text that must occur once. Answers like `write_site`, with the review of the whole page |
 | `read_site` | The source and its version, for a write that refuses to clobber |
-| `list_sites` | Every site with title, description, theme, tags, URL and routing. `tag` filters |
+| `list_sites` | Sites with title, description, theme, tags, URL and routing, 100 at a time. `tag` and `query` narrow it, `limit` and `offset` page through it; the answer has `total` and `next_offset` |
+| `copy_site` | Starts a new site from an existing one, e.g. an example, with frontmatter keys set on the copy. Never replaces a site |
+| `patch_sites` | One `patch_site` change on every site with a tag. Pages where the text is missing are left alone and listed; `dry_run` saves nothing |
+| `list_versions` | A site's kept earlier versions, newest first, and what replaced each (write, patch, delete, restore) |
+| `restore_site` | Puts a kept version back, also after a delete; the current one is kept in turn |
 | `delete_site` | Removes one |
 | `list_themes` | Themes with their one-line signature and their background, text and accent colours per colour scheme |
 

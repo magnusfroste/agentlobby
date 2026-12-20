@@ -77,7 +77,8 @@ test('describe_format opens with its version and what changed, newest first', as
   assert.ok(all.changes.find(c => c.version === 2).changed.some(line => /patch_site/.test(line)));
   assert.ok(all.changes.find(c => c.version === 3).changed.some(line => /tag=/.test(line)));
   assert.ok(all.changes.find(c => c.version === 4).changed.some(line => /verify/.test(line)));
-  assert.ok(all.changes[0].changed.some(line => /title over 65/.test(line)));
+  assert.ok(all.changes.find(c => c.version === 5).changed.some(line => /title over 65/.test(line)));
+  assert.ok(all.changes[0].changed.some(line => /restore_site/.test(line)));
   assert.ok(all.changes.at(-1).version < all.version);
 });
 

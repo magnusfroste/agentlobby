@@ -31,6 +31,51 @@ function fileFor(host) {
   return path.join(sitesDir(), `${host}.md`);
 }
 
+// Every write and delete keeps what was there before, so an agent that
+// overwrites the wrong page, or a bulk edit that goes wrong on page 2,000, can
+// be undone. The copies are files too: .versions/<host>/<time>-<version>.md,
+// the newest KEEP per site.
+const KEEP = Number(process.env.LOBBY_KEEP_VERSIONS) || 20;
+
+function versionsDir(host) {
+  return path.join(sitesDir(), '.versions', host);
+}
+
+function keep(host, content, reason) {
+  const dir = versionsDir(host);
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  fs.writeFileSync(path.join(dir, `${stamp}-${versionOf(content)}-${reason}.md`), content);
+  const all = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort();
+  for (const old of all.slice(0, Math.max(0, all.length - KEEP))) fs.unlinkSync(path.join(dir, old));
+}
+
+// Newest first: when it was replaced, the version it had, why it was kept.
+function versions(host) {
+  const safe = safeHost(host);
+  if (!safe) throw new Error('Invalid host');
+  const dir = versionsDir(safe);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort().reverse().map(f => {
+    const m = /^(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z)-([0-9a-f]{12})-([a-z]+)\.md$/.exec(f);
+    if (!m) return null;
+    const content = fs.readFileSync(path.join(dir, f), 'utf8');
+    const iso = m[1].replace(/T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z/, 'T$1:$2:$3.$4Z');
+    return { version: m[2], replaced: iso, by: m[3], bytes: Buffer.byteLength(content), title: metaOf(content).title || '' };
+  }).filter(Boolean);
+}
+
+// Puts a kept version back, as a write: what is there now is kept in turn, so
+// a restore can itself be undone. Works for a deleted site too.
+function restore(host, version) {
+  const safe = safeHost(host);
+  if (!safe) throw new Error('Invalid host');
+  const dir = versionsDir(safe);
+  const file = fs.existsSync(dir) && fs.readdirSync(dir).sort().reverse().find(f => f.includes(`-${version}-`));
+  if (!file) throw new Error(`No kept version ${version} of ${safe}. list_versions shows the ones there are`);
+  return write(safe, fs.readFileSync(path.join(dir, file), 'utf8'), undefined, 'restore');
+}
+
 // The version is a hash of the content, not a timestamp: two writes in the
 // same second are common when an agent is working, and mtime cannot tell them
 // apart.
@@ -81,14 +126,16 @@ function read(host) {
 
 // ifVersion is optional. When given and stale, the write is refused rather
 // than silently overwriting whatever the other writer just saved.
-function write(host, content, ifVersion) {
+function write(host, content, ifVersion, reason = 'write') {
   const safe = safeHost(host);
   if (!safe) throw new Error('Invalid host');
   if (typeof content !== 'string' || !content.trim()) throw new Error('Content must be a non-empty string');
 
   const file = fileFor(safe);
   const existed = fs.existsSync(file);
-  if (ifVersion && existed) refuseIfStale(versionOf(fs.readFileSync(file, 'utf8')), ifVersion);
+  const before = existed ? fs.readFileSync(file, 'utf8') : null;
+  if (ifVersion && existed) refuseIfStale(versionOf(before), ifVersion);
+  if (before !== null && before !== content) keep(safe, before, reason);
 
   fs.mkdirSync(sitesDir(), { recursive: true });
   // Write beside the target and rename. A reader never sees half a file, and a
@@ -116,7 +163,12 @@ function refuseIfStale(current, ifVersion) {
 // working from a copy that is stale or misremembered; several means it has
 // not said which one. Guessing in either case would publish an edit nobody
 // asked for, so both are refused with the reason.
-function patch(host, { frontmatter, old, new: replacement } = {}, ifVersion) {
+// What patch would write, without writing it. patch_sites' dry run.
+function preview(host, change) {
+  return patch(host, change, undefined, { dryRun: true });
+}
+
+function patch(host, { frontmatter, old, new: replacement } = {}, ifVersion, { dryRun = false } = {}) {
   const site = read(host);
   if (!site) return null;
   if (ifVersion) refuseIfStale(site.version, ifVersion);
@@ -140,7 +192,8 @@ function patch(host, { frontmatter, old, new: replacement } = {}, ifVersion) {
   if (keys) content = require('./render').setFrontmatter(content, keys);
 
   if (content === site.content) return { host: site.host, changed: false, bytes: Buffer.byteLength(content), version: site.version, content };
-  const { created, ...saved } = write(site.host, content);
+  if (dryRun) return { host: site.host, changed: true, bytes: Buffer.byteLength(content), version: versionOf(content), content };
+  const { created, ...saved } = write(site.host, content, undefined, 'patch');
   return { ...saved, changed: true, content };
 }
 
@@ -149,6 +202,7 @@ function remove(host) {
   if (!safe) throw new Error('Invalid host');
   const file = fileFor(safe);
   if (!fs.existsSync(file)) return false;
+  keep(safe, fs.readFileSync(file, 'utf8'), 'delete');
   fs.unlinkSync(file);
   return true;
 }
@@ -227,4 +281,4 @@ function fallbackSite() {
   return process.env.DEFAULT_SITE || '';
 }
 
-module.exports = { list, read, write, patch, remove, safeHost, versionOf, sitesDir, configuredDomains, isRouted, lobbyDomain, pathSlug, address, fallbackSite };
+module.exports = { list, read, write, patch, preview, remove, versions, restore, safeHost, versionOf, sitesDir, configuredDomains, isRouted, lobbyDomain, pathSlug, address, fallbackSite };
