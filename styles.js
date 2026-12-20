@@ -116,6 +116,7 @@ blockquote { margin: 0 0 1.1em; padding-left: 1rem; border-left: 3px solid var(-
 .card-link[aria-disabled="true"] { pointer-events: none; opacity: .65; }
 .card h3 { font-size: 1.02rem; margin: 0 0 .2rem; letter-spacing: -.01em; }
 .card-host { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; color: var(--accent); margin: 0 0 .5rem; max-width: none; }
+.card-desc { font-size: .9rem; color: var(--muted); margin: 0 0 .75rem; max-width: none; }
 .card-meta { font-size: .76rem; color: var(--muted); margin: auto 0 0; max-width: none; }
 .card-edit { font-size: .78rem; margin-top: .55rem; font-weight: 600; }
 .card-del { position: absolute; top: .5rem; right: .55rem; margin: 0; }

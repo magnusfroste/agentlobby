@@ -72,7 +72,8 @@ test('describe_format opens with its version and what changed, newest first', as
   const all = (await tool('describe_format')).data;
   assert.deepStrictEqual(Object.keys(all).slice(0, 2), ['version', 'changes']);
   assert.strictEqual(all.changes[0].version, all.version);
-  assert.ok(all.changes[0].changed.some(line => /patch_site/.test(line)));
+  assert.ok(all.changes.find(c => c.version === 2).changed.some(line => /patch_site/.test(line)));
+  assert.ok(all.changes[0].changed.some(line => /tag=/.test(line)));
   assert.ok(all.changes.at(-1).version < all.version);
 });
 

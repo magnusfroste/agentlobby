@@ -2,11 +2,12 @@
 title: "Nordkust Bageri — surdeg sedan 1997"
 description: "Surdegsbageri i Göteborg sedan 1997. Tre dagars jäsning, stenugn, färskt varje morgon."
 lang: sv
+tags: example
 theme: warm
-footer: "Nordkust Bageri · nordkust.example.com.md"
+footer: "Nordkust Bageri · ett påhittat bageri, ett exempel i AgentLobby"
 ---
 
-::hero{eyebrow="third guest, same container"}
+::hero{eyebrow="surdegsbageri · göteborg"}
 # Surdeg som **tar tid**.
 
 ## Tre dagars jäsning, stenugn, och bröd som fortfarande är gott på andra dagen. Vi bakar på natten så du kan köpa på morgonen.
@@ -37,5 +38,5 @@ Hamngatan 4, Göteborg.
 
 Förbeställ senast torsdag klockan 12.
 
-[Ring oss](tel:+46311234567){.primary}
+[Ring oss](tel:+46701740605){.primary}
 ::

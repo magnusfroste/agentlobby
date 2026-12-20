@@ -2,11 +2,13 @@
 title: "Sjöberg Tak — takläggning i Bohuslän"
 description: "Tegel, plåt och papp. Fri besiktning, fast pris, tio års garanti."
 lang: sv
-theme: warm
-footer: "Sjöberg Tak AB · skapad över MCP utan en enda konfigurationsändring"
+tags: example
+theme: default
+accent: "#c2410c"
+footer: "Sjöberg Tak · ett påhittat företag, ett exempel i AgentLobby"
 ---
 
-::hero{eyebrow="skapad med ett anrop"}
+::hero{eyebrow="takläggning · bohuslän"}
 # Tak som håller **Bohusläns vintrar**.
 
 ## Tegel, plåt och papp sedan 1988. Vi kommer ut och tittar innan vi säger vad det kostar — och sedan står priset.
@@ -29,5 +31,5 @@ Tio års garanti på arbetet, och vi finns kvar för att infria den.
 Vi kommer ut, klättrar upp och säger som det är — även när svaret är att
 taket håller tio år till.
 
-[0522-123 45](tel:+4652212345){.primary}
+[070-174 06 06](tel:+46701740606){.primary}
 ::

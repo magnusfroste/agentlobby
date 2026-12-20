@@ -2,8 +2,9 @@
 title: "Vik & Ström — advokatbyrå i Stockholm"
 description: "Affärsjuridik för mindre bolag. Fast pris på det som går att prissätta fast."
 lang: sv
+tags: example
 theme: editorial
-footer: "Vik & Ström Advokatbyrå AB · vikstrom.example.com.md"
+footer: "Vik & Ström Advokatbyrå · en påhittad byrå, ett exempel i AgentLobby"
 ---
 
 ::hero{eyebrow="affärsjuridik"}
@@ -41,5 +42,5 @@ Vi tar inte uppdrag inom brottmål, familjerätt eller migration.
 
 Trettio minuter, utan förpliktelser, så vi båda vet om det är en match.
 
-[hej@vikstrom.se](mailto:hej@vikstrom.se){.primary}
+[hej@vikstrom.example.com](mailto:hej@vikstrom.example.com){.primary}
 ::

@@ -2,6 +2,7 @@
 title: "Tidvatten — schemaläggning för skiftarbete"
 description: "Lägg skiftschemat på tjugo minuter istället för en hel fredag. För vård, restaurang och industri."
 lang: sv
+tags: example
 theme: midnight
 ---
 
@@ -75,14 +76,14 @@ tolvtimmarspass.
   body: Upp till 25 anställda.
   features: Schemaläggning; Vilotidskontroll; Skiftbyten; Personalapp
   cta: Prova fritt
-  href: mailto:hej@tidvatten.se
+  href: mailto:hej@tidvatten.example.com
 - name: Standard
   price: 59 kr
   period: /anställd/mån
   body: Det de flesta väljer.
   features: Allt i Liten; Bemanningsprognos; Löneexport; Historik och logg; Support inom fyra timmar
   cta: Prova fritt
-  href: mailto:hej@tidvatten.se
+  href: mailto:hej@tidvatten.example.com
   featured: true
 - name: Företag
   price: Offert
@@ -90,7 +91,7 @@ tolvtimmarspass.
   body: Från 200 anställda eller flera enheter.
   features: Allt i Standard; Flera enheter; SSO; Egen kontaktperson; Anpassad integration
   cta: Boka samtal
-  href: mailto:foretag@tidvatten.se
+  href: mailto:foretag@tidvatten.example.com
 ::
 
 ::faq{id=faq title="Vanliga frågor"}
@@ -112,12 +113,12 @@ tolvtimmarspass.
 Ingen betalning, inget kort, ingen säljare som ringer. Lägg ett riktigt
 schema och se om det håller.
 
-[Kom igång](mailto:hej@tidvatten.se){.primary} [Boka demo](mailto:demo@tidvatten.se){.ghost}
+[Kom igång](mailto:hej@tidvatten.example.com){.primary} [Boka demo](mailto:demo@tidvatten.example.com){.ghost}
 ::
 
-::footer{note="Tidvatten AB · Org.nr 559123-4567 · Göteborg"}
-- Kontakt → mailto:hej@tidvatten.se
+::footer{note="Tidvatten AB · Göteborg · ett påhittat exempel"}
+- Kontakt → mailto:hej@tidvatten.example.com
 - Villkor → /villkor
 - Personuppgifter → /gdpr
-- Status → https://status.tidvatten.se
+- Status → https://status.tidvatten.example.com
 ::

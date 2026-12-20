@@ -26,12 +26,15 @@ const DEFAULT_SITE = process.env.DEFAULT_SITE || '';
 // operator sets a token. Absent one there is nothing to guess at.
 const API_TOKEN = process.env.LOBBY_API_TOKEN || '';
 
-// A fresh deploy starts with no sites. Example sites under hostnames the
-// operator does not own would only confuse them, and a seed copied in on every
-// start would bring back a site they had deleted. The admin offers a starter
-// page for each routed hostname instead; examples/ in the repo shows the blocks.
+// A fresh deploy gets a front page and ten example sites under its own domain,
+// once per domain, never over an existing file (starter.js says why).
 function ensureSitesDir() {
   if (!fs.existsSync(SITES_DIR)) fs.mkdirSync(SITES_DIR, { recursive: true });
+  try {
+    require('./starter').seed({ dir: SITES_DIR });
+  } catch (err) {
+    console.error(`[starter] ${err.message}`);
+  }
 }
 
 // A hostname reaches the filesystem, so it is treated as hostile: lowercased,
@@ -234,7 +237,8 @@ const server = http.createServer((req, res) => {
     const { meta, body } = parseFrontmatter(src);
     const isAdmin = admin.enabled() && admin.isLoggedIn(req);
     const blocks = parseBlocks(body);
-    const html = renderBlocks(blocks, { isAdmin });
+    const port = String(req.headers.host || '').split(':')[1] || '';
+    const html = renderBlocks(blocks, { isAdmin, scheme: scheme(req), port });
     const editable = isAdmin
       ? `<a href="/admin/edit?host=${encodeURIComponent(path.basename(file, '.md'))}" style="position:fixed;right:1rem;bottom:1rem;z-index:9;background:#111;color:#fff;padding:.55rem 1rem;border-radius:999px;text-decoration:none;font:600 14px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)">Edit this page</a>`
       : '';
