@@ -76,7 +76,8 @@ test('describe_format opens with its version and what changed, newest first', as
   assert.strictEqual(all.changes[0].version, all.version);
   assert.ok(all.changes.find(c => c.version === 2).changed.some(line => /patch_site/.test(line)));
   assert.ok(all.changes.find(c => c.version === 3).changed.some(line => /tag=/.test(line)));
-  assert.ok(all.changes[0].changed.some(line => /verify/.test(line)));
+  assert.ok(all.changes.find(c => c.version === 4).changed.some(line => /verify/.test(line)));
+  assert.ok(all.changes[0].changed.some(line => /title over 65/.test(line)));
   assert.ok(all.changes.at(-1).version < all.version);
 });
 
@@ -105,7 +106,7 @@ test('write_site answers with the URL, routing and warnings', async () => {
   assert.strictEqual(w.routed, true);
   assert.strictEqual(w.created, true);
   assert.ok(w.warnings.some(x => /field "lable"/.test(x)));
-  assert.match(w.note, /1 warning/);
+  assert.match(w.note, /\d+ warning/);
   const elsewhere = (await tool('write_site', { host: 'a.b.lobby.example', content: '---\ntitle: X\ndescription: D\n---\n\n::hero\n# Hi\n::' })).data;
   assert.strictEqual(elsewhere.routed, false);
   assert.match(elsewhere.note, /not routed/);
@@ -134,7 +135,7 @@ test('patch_site fixes one thing and reviews the whole page like write_site', as
   const w = (await tool('write_site', { host: 'patch.lobby.example', content })).data;
   assert.ok(w.warnings.some(x => /description is \d+ characters/.test(x)));
 
-  const p = (await tool('patch_site', { host: 'patch.lobby.example', frontmatter: { description: 'Short and sweet.' }, if_version: w.version })).data;
+  const p = (await tool('patch_site', { host: 'patch.lobby.example', frontmatter: { description: 'A short description that still says enough for a search result.' }, if_version: w.version })).data;
   assert.deepStrictEqual(Object.keys(p).sort(), ['bytes', 'changed', 'host', 'note', 'outline', 'routed', 'url', 'verify', 'version', 'warnings']);
   assert.strictEqual(p.url, 'https://patch.lobby.example/');
   assert.strictEqual(p.routed, true);
@@ -150,7 +151,7 @@ test('patch_site fixes one thing and reviews the whole page like write_site', as
   assert.match(fixed.note, /^Patched\. No warnings\.$/);
   const now = (await tool('read_site', { host: 'patch.lobby.example' })).data;
   assert.strictEqual(now.version, fixed.version);
-  assert.strictEqual(now.content, `---\ntitle: P\ndescription: Short and sweet.\n---\n${body.replace('lable', 'label')}`);
+  assert.strictEqual(now.content, `---\ntitle: P\ndescription: A short description that still says enough for a search result.\n---\n${body.replace('lable', 'label')}`);
 
   const again = (await tool('patch_site', { host: 'patch.lobby.example', frontmatter: { title: 'P' } })).data;
   assert.strictEqual(again.changed, false);

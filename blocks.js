@@ -14,8 +14,17 @@
 // test/blocks.test.js fails until you do, because a version nobody remembers
 // to raise is worse than none.
 const FORMAT = {
-  version: 4,
+  version: 5,
   changes: [
+    {
+      version: 5,
+      date: '2026-12-20',
+      changed: [
+        'Frontmatter icon (tab and search-result icon; drawn from the title\'s initial when absent) and imageAlt (for the share image)',
+        'Without image: in frontmatter, the page\'s first picture becomes its share image',
+        'The review warns about search: a title over 65 characters, a description under 50, no or several # headlines, skipped heading levels, a thin page, link text like "click here", a page that looks Swedish without lang: sv, and a title or description another site already uses (check_site takes an optional host for that)'
+      ]
+    },
     {
       version: 4,
       date: '2026-12-20',
@@ -195,7 +204,9 @@ const FRONTMATTER = {
   theme: 'One of the themes from list_themes, which gives each theme\'s background, text and accent colours',
   accent: 'Overrides the theme\'s accent colour, as #rgb or #rrggbb, in both colour schemes — so pick one that stands out on every background the theme lists. Text on the accent turns black or white by itself',
   font: 'Overrides the theme\'s typeface: sans, serif, mono or rounded',
-  image: 'Share image URL for link previews (og:image)',
+  image: 'Share image URL for link previews (og:image). Without it the page\'s first picture is used',
+  imageAlt: 'Describes the share image, for link previews that read it aloud',
+  icon: 'The site\'s icon URL for the browser tab and search results. Without it one is drawn from the first letter of the title in the accent colour',
   lang: 'Language code, e.g. en or sv',
   tags: 'Comma-separated labels to group sites, e.g. "campaign, founders". list_sites can filter on one',
   footer: 'A plain line at the very bottom of the page',

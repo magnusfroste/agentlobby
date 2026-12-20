@@ -90,6 +90,44 @@ function attributedOf(blocks) {
   return people;
 }
 
+// What a search engine reads first. Each of these renders fine, so without
+// being told an agent would never know the page ranks worse for it.
+const GENERIC_LINK = /^(click here|here|read more|more|learn more|this link|link|klicka här|här|läs mer|mer)$/i;
+
+function seoWarnings(meta, blocks) {
+  const out = [];
+  // Headings in page order, from every block's markdown: # is the page's h1.
+  const headings = [];
+  let words = 0;
+  for (const b of blocks) {
+    const text = b.body.replace(/```[\s\S]*?```/g, '');
+    for (const m of text.matchAll(/^(#{1,6})\s+(.+)$/gm)) headings.push({ level: m[1].length, text: m[2].trim() });
+    if (b.attrs.title) headings.push({ level: 2, text: b.attrs.title });
+    const prose = text.replace(/^\s*[a-z]+:\s*https?:\S+$/gim, '').replace(/\(([^)]*)\)/g, ' ').replace(/[#*_`>\[\]{}|:-]/g, ' ');
+    words += (prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+    for (const m of b.body.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+      if (GENERIC_LINK.test(m[1].trim())) out.push(`link text "${m[1].trim()}" says nothing about where it goes. Name the destination, e.g. [See prices](#prices).`);
+    }
+  }
+  const h1 = headings.filter(h => h.level === 1);
+  if (!h1.length) out.push('no # headline, so the page has no h1. Start the ::hero with # and the one line the page is about.');
+  else if (h1.length > 1) out.push(`${h1.length} # headlines (${h1.map(h => `"${h.text.slice(0, 40)}"`).join(', ')}). Keep one h1 and make the others ##.`);
+  for (let i = 1; i < headings.length; i++) {
+    if (headings[i].level > headings[i - 1].level + 1) {
+      out.push(`"${headings[i].text.slice(0, 40)}" jumps from h${headings[i - 1].level} to h${headings[i].level}. Use ${'#'.repeat(headings[i - 1].level + 1)} so the outline has no gap.`);
+      break;
+    }
+  }
+  if (words < 80) out.push(`only about ${words} words. Search engines rank a page on what it says; a landing page with under 80 words gives them little to go on.`);
+  if (!meta.lang) {
+    const sample = blocks.map(b => b.body).join(' ').toLowerCase();
+    const sv = (sample.match(/\b(och|att|för|som|med|det|är|på|vi|inte)\b/g) || []).length;
+    const en = (sample.match(/\b(and|the|for|with|that|is|we|not|you|to)\b/g) || []).length;
+    if (sv >= 8 && sv > en * 2) out.push('the page looks Swedish but has no lang:, so it is announced as English. Add lang: sv to the frontmatter.');
+  }
+  return out;
+}
+
 function lintSite(content) {
   const warnings = [];
   const src = String(content || '');
@@ -106,6 +144,8 @@ function lintSite(content) {
   if (!meta.title) warn('frontmatter', 'title is missing — it is the browser tab and the search result headline.');
   if (!meta.description) warn('frontmatter', 'description is missing — search results and link previews show it.');
   else if (meta.description.length > 170) warn('frontmatter', `description is ${meta.description.length} characters; search results cut it near 160.`);
+  else if (meta.description.length < 50) warn('frontmatter', `description is ${meta.description.length} characters; search results show about 150, so say more about what the page offers.`);
+  if (meta.title && meta.title.length > 65) warn('frontmatter', `title is ${meta.title.length} characters; search results cut it near 60. Put the words that matter first.`);
   if (meta.theme && !THEMES[meta.theme]) warn('frontmatter', `theme "${meta.theme}" does not exist, so the default theme is used.${didYouMean(meta.theme, Object.keys(THEMES))} Themes: ${Object.keys(THEMES).join(', ')}.`);
   if (meta.accent && !normaliseHex(meta.accent)) warn('frontmatter', `accent "${meta.accent}" is not a #rgb or #rrggbb colour, so it is ignored.`);
   for (const w of accentWarnings(meta)) warn('frontmatter', w);
@@ -195,6 +235,7 @@ function lintSite(content) {
 
   const outline = blocks.map(b => (b.implicit ? 'text' : b.type));
   if (!blocks.some(b => b.type === 'hero')) warn('', 'No ::hero. A landing page usually opens with one.');
+  for (const w of seoWarnings(meta, blocks)) warn('search', w);
   return {
     ok: warnings.length === 0, warnings, outline, title: meta.title || '', theme: meta.theme || 'default',
     verify: { contacts: contactsOf(src), quoted: attributedOf(blocks) }
