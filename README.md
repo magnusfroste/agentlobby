@@ -185,8 +185,17 @@ tidvatten.lobby.example.com, lumen.lobby.example.com, … → eight more themes 
 The front page lists the examples with `::sites{tag=example}`, so a page you
 publish yourself never shows up there. The domain is only known once the hotel
 routes one here (`AGENTHOTEL_DOMAINS`), so a Lobby deployed without one starts
-empty and writes the pages on the first start that has one; without a wildcard
-it writes the front page only, since the examples could not be reached.
+empty and writes the pages on the first start that has one.
+
+### Without a wildcard: sites at paths
+
+A site one label below the Lobby's own name is also served at a path on it:
+`lumen.lobby.example.com.md` answers at `lobby.example.com/lumen/` when
+`*.lobby.example.com` is not routed here. So the examples, and any page an agent
+names that way, work on a plain guest domain with no DNS of its own. Once the
+wildcard is routed, the hostname is the one address and the path redirects to
+it. `write_site`, `list_sites`, `::sites` and the admin all give the address
+that works, and the sitemap of the Lobby's name lists the path sites.
 
 It happens once per domain and never over an existing file. The domains it has
 seeded are kept in `.starter` in the sites folder, so a deleted example stays

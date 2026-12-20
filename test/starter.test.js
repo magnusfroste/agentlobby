@@ -59,10 +59,10 @@ test('a Lobby that moves to a new domain gets the pages under the new name', () 
   assert.ok(fs.existsSync(path.join(dir, 'lobby.old.example.md')), 'nothing is removed');
 });
 
-test('without a wildcard only the front page is written, since examples could not be reached', () => {
+test('without a wildcard the examples are written too, to be served at paths', () => {
   const dir = tmp();
   const r = run(dir, ['lobby.example.org']);
-  assert.deepStrictEqual(r.written, ['lobby.example.org']);
+  assert.strictEqual(r.written.length, 11);
 });
 
 test('LOBBY_STARTER=off writes nothing', () => {
@@ -72,14 +72,14 @@ test('LOBBY_STARTER=off writes nothing', () => {
 });
 
 test('every starter page passes the review an agent gets from check_site', () => {
-  for (const p of pages('lobby.example.org', true)) {
+  for (const p of pages('lobby.example.org')) {
     const { warnings } = lintSite(p.content);
     assert.deepStrictEqual(warnings, [], `${p.host}: ${JSON.stringify(warnings, null, 1)}`);
   }
 });
 
 test('exactly the ten examples carry the example tag, and the front page lists them', () => {
-  const tagged = pages('lobby.example.org', true)
+  const tagged = pages('lobby.example.org')
     .filter(p => String(parseFrontmatter(p.content).meta.tags || '').split(',').map(t => t.trim()).includes('example'));
   assert.strictEqual(tagged.length, 10);
   assert.ok(!tagged.some(p => p.host === 'lobby.example.org'));

@@ -6,7 +6,7 @@ tags: example
 ---
 
 ::banner
-Every block on one page. Read the source at [/site.md](/site.md){.primary}
+Every block on one page. Read the source at [site.md](site.md){.primary}
 ::
 
 ::nav{brand="Northwind"}
@@ -155,6 +155,6 @@ A sample video, to show how an embed looks.
 ::
 
 ::footer{note="Northwind Rope AB · an example page"}
-- Source → /site.md
+- Source → site.md
 - Contact → mailto:order@example.com
 ::

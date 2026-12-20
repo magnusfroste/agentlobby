@@ -27,6 +27,7 @@ const PROTOCOL = '2024-11-05';
 // Read by clients that show a server's instructions to their model. It is the
 // order of work that keeps an agent from guessing the format.
 const INSTRUCTIONS = `Lobby hosts landing pages: one markdown file per hostname.
+A site named <name>.<the Lobby's own domain> is served at that hostname when a wildcard routes it here, and otherwise at https://<the Lobby's own domain>/<name>/. write_site and list_sites give each site's URL.
 Before writing your first page, call describe_format: it lists every block, its attributes and fields, with examples, plus the themes and their colours. It has a version and a list of changes, so later you can tell what is new.
 Write pages with write_site; read the warnings it returns and fix them. check_site gives the same review without saving.
 To change part of a page that exists, use patch_site (frontmatter keys, or one exact piece of text) instead of sending the whole file again.
@@ -41,7 +42,7 @@ const TOOLS = {
     }
   },
   list_sites: {
-    description: 'List the sites this Lobby serves: hostname, title, description, theme, tags, last update, URL and whether the hostname is routed here',
+    description: 'List the sites this Lobby serves: hostname, title, description, theme, tags, last update, URL (its own hostname, or a path on the Lobby\'s domain) and whether a visitor can reach it',
     inputSchema: {
       type: 'object',
       properties: { tag: { type: 'string', description: 'Optional. Only sites whose frontmatter tags include this one' } }
@@ -144,8 +145,9 @@ function describeFormat(block) {
   };
 }
 
+// Its own hostname when routed here, else the path on the Lobby's name.
 function siteUrl(host) {
-  return `https://${host}/`;
+  return store.address(host).url;
 }
 
 // The host becomes a filename, so it is validated rather than trusted — the
@@ -165,7 +167,7 @@ function fail(message) { return { content: [{ type: 'text', text: JSON.stringify
 // so a one-line edit is checked exactly as a rewrite is.
 function saved(result, content, verb) {
   const review = lintSite(content);
-  const routed = store.isRouted(result.host);
+  const routed = store.address(result.host).live;
   return ok({
     ...result,
     url: siteUrl(result.host),
@@ -192,7 +194,7 @@ function callTool(name, args) {
       const tag = String(args.tag || '').trim().toLowerCase();
       const sites = store.list()
         .filter(s => !tag || s.tags.includes(tag))
-        .map(s => ({ ...s, url: siteUrl(s.host), routed: store.isRouted(s.host, domains) }));
+        .map(s => { const where = store.address(s.host, domains); return { ...s, url: where.url, routed: where.live }; });
       return ok({ sites, domains });
     }
 

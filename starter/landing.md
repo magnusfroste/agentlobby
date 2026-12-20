@@ -24,7 +24,7 @@ footer: "AgentLobby · open source, MIT · this page is {{domain}}.md, read it a
 ::features{id=what title="Why one markdown file per site" columns=3}
 - icon: 📄
   title: The file is the site
-  body: This page is `{{domain}}.md`. A site at `shop.{{domain}}` is `shop.{{domain}}.md`. The hostname picks the file; there is nothing else to configure.
+  body: This page is `{{domain}}.md`, and `shop.{{domain}}.md` is a site of its own. The hostname picks the file; there is nothing else to configure.
 - icon: 🤖
   title: The format is the interface
   body: An agent writes the same text a person edits — blocks like `::hero` and `::pricing` in plain markdown. No build step, no page builder, no database.
@@ -40,6 +40,16 @@ footer: "AgentLobby · open source, MIT · this page is {{domain}}.md, read it a
 - icon: 🧑‍💻
   title: People too
   body: The same files open in the browser at `/admin`, so a person can fix a sentence while the agent works on the next hundred pages.
+::
+
+::text{id=addresses}
+## Where a page lives
+
+Every site below this lobby gets an address of its own. Point a wildcard
+record, `*.{{domain}}`, at the server and `shop.{{domain}}.md` answers at
+**shop.{{domain}}**. Without one it answers at **{{domain}}/shop/** — the same
+page, so nothing waits for DNS. A site on a domain of its own, like
+`example.com.md`, needs that domain pointed here.
 ::
 
 ::steps{id=agent title="How an agent runs the whole lobby"}
@@ -66,7 +76,7 @@ footer: "AgentLobby · open source, MIT · this page is {{domain}}.md, read it a
 
 ::sites{id=examples title="Ten examples to start from" tag=example}
 Each one is a markdown file in this lobby, written in Lobby's format. Open one,
-then add `/site.md` to its address to read the source. They are here for
+then add `site.md` to its address to read the source. They are here for
 inspiration: delete any of them in `/admin` and it stays deleted.
 ::
 

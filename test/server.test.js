@@ -67,7 +67,7 @@ test('the page points at its markdown and carries JSON-LD', async () => {
   assert.strictEqual(r.status, 200);
   assert.match(r.headers.get('content-type'), /text\/html/);
   assert.match(r.headers.get('vary'), /Accept/);
-  assert.match(r.body, /<link rel="alternate" type="text\/markdown" href="\/site\.md">/);
+  assert.match(r.body, /<link rel="alternate" type="text\/markdown" href="site\.md">/);
   const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(r.body)[1]);
   assert.deepStrictEqual(ld['@graph'].map(n => n['@type']), ['WebPage', 'Organization', 'FAQPage']);
   assert.strictEqual(ld['@graph'][0].url, 'https://rope.example/');

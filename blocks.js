@@ -21,6 +21,7 @@ const FORMAT = {
       date: '2026-12-20',
       changed: [
         'Block sites takes tag=, listing only sites with that tag in their frontmatter, and shows each site\'s description',
+        'A site named <name>.<the Lobby\'s domain> is also served at <the Lobby\'s domain>/<name>/ when no wildcard routes its own hostname; write_site and list_sites give that URL',
         'A new Lobby writes a front page on its own domain and ten example sites tagged example, once per domain; delete any of them and it stays deleted'
       ]
     },

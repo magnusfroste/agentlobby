@@ -5,7 +5,8 @@
 // Examples used to be seeded under example.com names the operator did not own,
 // and came back after every delete; both mistakes are avoided here:
 //
-// - The pages are written under the Lobby's own domain, so every link works.
+// - The pages are written under the Lobby's own domain, so every link works:
+//   at <name>.<domain> behind a wildcard, at <domain>/<name>/ without one.
 //   That domain is only known once the hotel has routed one here
 //   (AGENTHOTEL_DOMAINS), so a Lobby without a domain waits and seeds on the
 //   first start that has one.
@@ -25,11 +26,7 @@ const STARTER_DIR = path.join(__dirname, 'starter');
 const MARKER = '.starter';
 const LANDING = 'landing.md';
 
-// The Lobby's own name is the first plain hostname it is routed by; the
-// examples need a wildcard below it to be reachable.
-function lobbyDomain(domains) {
-  return domains.find(d => !d.startsWith('*.')) || null;
-}
+const { lobbyDomain } = store;
 
 function readMarker(dir) {
   try {
@@ -41,12 +38,12 @@ function readMarker(dir) {
 }
 
 // The pages in starter/: landing.md becomes the domain itself, every other
-// <name>.md becomes <name>.<domain>. {{domain}} in a page is the Lobby's domain.
-function pages(domain, withExamples) {
+// <name>.md becomes <name>.<domain>, served there when *.<domain> is routed and
+// at <domain>/<name>/ when it is not. {{domain}} in a page is the Lobby's domain.
+function pages(domain) {
   if (!fs.existsSync(STARTER_DIR)) return [];
   return fs.readdirSync(STARTER_DIR)
     .filter(f => f.endsWith('.md'))
-    .filter(f => withExamples || f === LANDING)
     .sort()
     .map(f => ({
       host: f === LANDING ? domain : `${f.slice(0, -3)}.${domain}`,
@@ -66,10 +63,9 @@ function seed({ dir = store.sitesDir(), domains = store.configuredDomains(), env
   const seeded = readMarker(dir);
   if (seeded.includes(domain)) return { skipped: 'already', domain };
 
-  const withExamples = domains.includes(`*.${domain}`);
   fs.mkdirSync(dir, { recursive: true });
   const written = [];
-  for (const p of pages(domain, withExamples)) {
+  for (const p of pages(domain)) {
     if (!store.safeHost(p.host)) continue;
     const file = path.join(dir, `${p.host}.md`);
     if (fs.existsSync(file)) continue;
@@ -80,8 +76,9 @@ function seed({ dir = store.sitesDir(), domains = store.configuredDomains(), env
     written.push(p.host);
   }
   fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ domains: [...seeded, domain] }, null, 2) + '\n');
-  log(`[starter] ${domain}: wrote ${written.length} page(s)${withExamples ? '' : `; no *.${domain} route, so the front page only`}`);
-  return { domain, written, withExamples };
+  const wildcard = domains.includes(`*.${domain}`);
+  log(`[starter] ${domain}: wrote ${written.length} page(s), examples at ${wildcard ? `<name>.${domain}` : `${domain}/<name>/`}`);
+  return { domain, written };
 }
 
-module.exports = { seed, lobbyDomain, pages, STARTER_DIR };
+module.exports = { seed, pages, STARTER_DIR };
