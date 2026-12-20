@@ -119,17 +119,18 @@ function listPage() {
 
   const fallback = store.fallbackSite();
   const rows = sites.map(s => {
-    const live = store.isRouted(s.host, domains);
+    const where = store.address(s.host, domains);
+    const live = where.live;
     const tag = s.host === fallback
       ? '<span class="tag">fallback</span>'
       : live === null ? ''
-      : live ? '<span class="tag live">live</span>'
+      : live ? `<span class="tag live">${where.path ? 'live at a path' : 'live'}</span>`
              : '<span class="tag nodomain">not routed</span>';
     // The hostname is the site, so it opens the site; editing is the button.
     // An unrouted name has nothing to open, so it stays plain text.
     const host = live === false
       ? esc(s.host)
-      : `<a href="https://${esc(s.host)}/" target="_blank" rel="noreferrer">${esc(s.host)} ↗</a>`;
+      : `<a href="${esc(where.url)}" target="_blank" rel="noreferrer">${esc(s.host)} ↗</a>`;
     return `<tr>
       <td class="host">${host}</td>
       <td>${esc(s.title)}</td>
@@ -174,7 +175,7 @@ function editPage(host, { content, version, error, isNew }) {
   return shell(`Edit ${host}`, `
     <p class="note"><a href="/admin">← All sites</a></p>
     <h2 style="margin:.2rem 0 .1rem;font-size:1.2rem;font-family:ui-monospace,monospace">${esc(host)}</h2>
-    <p class="note">${isNew ? 'New site — it goes live as soon as a hostname is routed here.' : `<a href="https://${esc(host)}/" target="_blank" rel="noreferrer">Open the site ↗</a> · <a href="https://${esc(host)}/site.md" target="_blank" rel="noreferrer">source</a>`}</p>
+    <p class="note">${isNew ? 'New site — it goes live as soon as a hostname is routed here.' : `<a href="${esc(store.address(host).url)}" target="_blank" rel="noreferrer">Open the site ↗</a> · <a href="${esc(store.address(host).url)}site.md" target="_blank" rel="noreferrer">source</a>`}</p>
     ${error ? `<p class="err">${esc(error)}</p>` : ''}
     <form method="post" action="/admin/save">
       <input type="hidden" name="host" value="${esc(host)}">

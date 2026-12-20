@@ -29,7 +29,7 @@ before(async () => {
   fs.writeFileSync(path.join(dir, 'live.lobby.example.md'), '---\ntitle: Live\n---\n\n# Hi\n');
   fs.writeFileSync(path.join(dir, 'stray.other.example.md'), '---\ntitle: Stray\n---\n\n# Hi\n');
   child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), SITES_DIR: dir, LOBBY_ADMIN_PASSWORD: 'pw-for-test', AGENTHOTEL_DOMAINS: '*.lobby.example, new.lobby.example' },
+    env: { ...process.env, PORT: String(PORT), SITES_DIR: dir, LOBBY_ADMIN_PASSWORD: 'pw-for-test', AGENTHOTEL_DOMAINS: '*.lobby.example, new.lobby.example', LOBBY_STARTER: 'off' },
     stdio: 'ignore'
   });
   for (let i = 0; i < 50; i++) {

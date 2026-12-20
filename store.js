@@ -191,6 +191,35 @@ function isRouted(host, domains = configuredDomains()) {
   });
 }
 
+// The Lobby's own name: the first plain hostname it is routed by. /admin and
+// /mcp live there, and so does the front page.
+function lobbyDomain(domains = configuredDomains()) {
+  return domains.find(d => !d.startsWith('*.')) || null;
+}
+
+// A site one label below the Lobby's own name is also served at a path on it:
+// lumen.lobby.example.com at lobby.example.com/lumen/. Without a wildcard
+// route those sites would have no address at all, and a wildcard needs DNS
+// and certificates that a Lobby on someone else's domain may not get.
+function pathSlug(host, domains = configuredDomains()) {
+  const own = lobbyDomain(domains);
+  if (!own || !host.endsWith(`.${own}`)) return null;
+  const label = host.slice(0, -(own.length + 1));
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label) ? label : null;
+}
+
+// Where a visitor finds a site: its own hostname when that is routed here,
+// else the path on the Lobby's name, else nowhere yet (live: false). live is
+// null when no hostname list was passed in and nothing can be said.
+// origin turns a hostname into scheme://host[:port], for links on a page.
+function address(host, domains = configuredDomains(), origin = h => `https://${h}`) {
+  const routed = isRouted(host, domains);
+  if (routed !== false) return { url: `${origin(host)}/`, live: routed, path: false };
+  const slug = pathSlug(host, domains);
+  if (slug) return { url: `${origin(lobbyDomain(domains))}/${slug}/`, live: true, path: true };
+  return { url: `${origin(host)}/`, live: false, path: false };
+}
+
 // The catch-all is opt-in, so a file is only the fallback when it is named as
 // one. Labelling default.md "fallback" after DEFAULT_SITE was turned off told
 // the operator a file was serving traffic that nothing could reach.
@@ -198,4 +227,4 @@ function fallbackSite() {
   return process.env.DEFAULT_SITE || '';
 }
 
-module.exports = { list, read, write, patch, remove, safeHost, versionOf, sitesDir, configuredDomains, isRouted, fallbackSite };
+module.exports = { list, read, write, patch, remove, safeHost, versionOf, sitesDir, configuredDomains, isRouted, lobbyDomain, pathSlug, address, fallbackSite };

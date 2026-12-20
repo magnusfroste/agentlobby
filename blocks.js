@@ -14,8 +14,17 @@
 // test/blocks.test.js fails until you do, because a version nobody remembers
 // to raise is worse than none.
 const FORMAT = {
-  version: 2,
+  version: 3,
   changes: [
+    {
+      version: 3,
+      date: '2026-12-20',
+      changed: [
+        'Block sites takes tag=, listing only sites with that tag in their frontmatter, and shows each site\'s description',
+        'A site named <name>.<the Lobby\'s domain> is also served at <the Lobby\'s domain>/<name>/ when no wildcard routes its own hostname; write_site and list_sites give that URL',
+        'A new Lobby writes a front page on its own domain and ten example sites tagged example, once per domain; delete any of them and it stays deleted'
+      ]
+    },
     {
       version: 2,
       date: '2026-11-12',
@@ -163,7 +172,7 @@ const BLOCKS = {
   },
   sites: {
     summary: 'A card for every site this Lobby serves — for a directory page, not a campaign',
-    attrs: { title: 'Heading', hide: 'Hostnames to leave out, comma-separated' },
+    attrs: { title: 'Heading', hide: 'Hostnames to leave out, comma-separated', tag: 'Only sites whose frontmatter tags include this one, e.g. tag=example' },
     body: 'Optional intro, markdown',
     example: '::sites{title="Our sites"}\n::'
   }

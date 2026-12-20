@@ -443,7 +443,13 @@ const renderers = {
     const all = store.list().filter(s => s.host !== 'default');
     const domains = store.configuredDomains();
     const hidden = new Set(String(b.attrs.hide || '').split(/[,\s]+/).filter(Boolean));
-    const list = all.filter(s => !hidden.has(s.host));
+    // tag= narrows the directory to one group, so a front page can list its
+    // examples and nothing a customer published beside them.
+    const tag = String(b.attrs.tag || '').trim().toLowerCase();
+    const list = all.filter(s => !hidden.has(s.host) && (!tag || s.tags.includes(tag)));
+    // Links follow the scheme and port the page was asked on, so the directory
+    // also works on http://lobby.localhost:8080 while trying it out.
+    const origin = host => `${ctx.scheme || 'https'}://${host}${ctx.port ? `:${ctx.port}` : ''}`;
 
     const heading = b.attrs.title ? `<h2>${escapeHtml(b.attrs.title)}</h2>` : '';
     const intro = b.body.trim() ? md(b.body) : '';
@@ -453,7 +459,9 @@ const renderers = {
     }
 
     const cards = list.map(s => {
-      const live = store.isRouted(s.host, domains) !== false;
+      // Its own hostname when routed, else a path on the Lobby's name.
+      const where = store.address(s.host, domains, origin);
+      const live = where.live !== false;
       // Only a signed-in admin is offered the destructive action, and the
       // form posts to the admin route, which checks the session again. The
       // button being hidden is a courtesy, not the control.
@@ -467,12 +475,13 @@ const renderers = {
       const edit = ctx.isAdmin
         ? `<a class="card-edit" href="/admin/edit?host=${encodeURIComponent(s.host)}">Edit</a>`
         : '';
-      const href = live ? `https://${s.host}/` : `#`;
+      const href = live ? where.url : `#`;
       return `<article class="card">
         ${remove}
         <a class="card-link" href="${escapeHtml(href)}"${live ? '' : ' aria-disabled="true"'}>
           <h3>${escapeHtml(s.title || s.host)}</h3>
-          <p class="card-host">${escapeHtml(s.host)}</p>
+          <p class="card-host">${escapeHtml(where.url.replace(/^https?:\/\//, '').replace(/\/$/, '')).replace(/\//g, '<wbr>/')}</p>
+          ${s.description ? `<p class="card-desc">${escapeHtml(s.description)}</p>` : ''}
         </a>
         <p class="card-meta">${(s.bytes / 1024).toFixed(1)} kB · ${escapeHtml(s.updated.slice(0, 10))}${live ? '' : ' · not routed'}</p>
         ${edit}

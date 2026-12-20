@@ -96,7 +96,7 @@ Every batch is pull-tested and stamped.
 | `::faq` | Question and answer pairs, rendered as native `<details>` |
 | `::cta` | A boxed invitation, centred |
 | `::footer` | Link row plus a `note=` line |
-| `::sites` | A card for every site this hotel serves. `title=` heads it, `hide=` omits hostnames |
+| `::sites` | A card for every site this hotel serves. `title=` heads it, `hide=` omits hostnames, `tag=` lists only one group |
 
 Every block also takes three attributes:
 
@@ -108,7 +108,7 @@ Every block also takes three attributes:
 
 The whole reference — every block's attributes, list fields and a working
 example — is in [`blocks.js`](blocks.js), which is also what the renderer, the
-checker and the `describe_format` tool read. [`examples/showcase.example.com.md`](examples/showcase.example.com.md)
+checker and the `describe_format` tool read. [`starter/showcase.md`](starter/showcase.md)
 uses every block once.
 
 The format has a version, kept in `blocks.js` beside the blocks with a list of
@@ -170,12 +170,44 @@ npm test                          # node:test, no extra dependencies
 docker build -t lobby . && docker run -p 8080:8080 lobby
 ```
 
-A deploy starts with no sites: the admin lists each routed hostname with a
-**Create** button that opens a starter page. To browse the example sites in
-[`examples/`](examples) locally:
+### A front page and ten examples
+
+The first time the Lobby starts with a domain, it writes a front page on that
+domain and ten example sites below it, all from [`starter/`](starter). Routed
+as `lobby.example.com` and `*.lobby.example.com`, that is:
+
+```
+lobby.example.com          → the front page: what Lobby is, and the ten examples
+showcase.lobby.example.com → every block on one page
+tidvatten.lobby.example.com, lumen.lobby.example.com, … → eight more themes and kinds of page
+```
+
+The front page lists the examples with `::sites{tag=example}`, so a page you
+publish yourself never shows up there. The domain is only known once the hotel
+routes one here (`AGENTHOTEL_DOMAINS`), so a Lobby deployed without one starts
+empty and writes the pages on the first start that has one.
+
+### Without a wildcard: sites at paths
+
+A site one label below the Lobby's own name is also served at a path on it:
+`lumen.lobby.example.com.md` answers at `lobby.example.com/lumen/` when
+`*.lobby.example.com` is not routed here. So the examples, and any page an agent
+names that way, work on a plain guest domain with no DNS of its own. Once the
+wildcard is routed, the hostname is the one address and the path redirects to
+it. `write_site`, `list_sites`, `::sites` and the admin all give the address
+that works, and the sitemap of the Lobby's name lists the path sites.
+
+It happens once per domain and never over an existing file. The domains it has
+seeded are kept in `.starter` in the sites folder, so a deleted example stays
+deleted; a Lobby that moves to a new domain gets the pages again under the new
+name. `LOBBY_STARTER=off` turns it off. Any other hostname still starts as an
+empty row in the admin with a **Create** button.
+
+To browse them locally (`*.localhost` resolves to your own machine):
 
 ```bash
-SITES_DIR=examples DEFAULT_SITE=example.com npm start
+SITES_DIR=/tmp/lobby AGENTHOTEL_DOMAINS="lobby.localhost,*.lobby.localhost" CANONICAL_SCHEME=http npm start
+# open http://lobby.localhost:8080
 ```
 
 | Variable | Default | Meaning |
@@ -186,7 +218,8 @@ SITES_DIR=examples DEFAULT_SITE=example.com npm start
 | `LOBBY_API_TOKEN` | *(unset)* | Bearer token for `/mcp`. Unset means the endpoint is off |
 | `LOBBY_ADMIN_PASSWORD` | *(unset)* | Password for `/admin`. Unset means the admin is off |
 | `LOBBY_ADMIN_USER` | `admin` | Admin username |
-| `AGENTHOTEL_DOMAINS` | *(unset)* | Hostnames routed here, so the admin can show which sites are live |
+| `AGENTHOTEL_DOMAINS` | *(unset)* | Hostnames routed here, so the admin can show which sites are live. The first plain name is the Lobby's own, where the front page is written |
+| `LOBBY_STARTER` | *(on)* | `off` skips the front page and examples |
 
 ## Themes
 

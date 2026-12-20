@@ -26,12 +26,15 @@ const DEFAULT_SITE = process.env.DEFAULT_SITE || '';
 // operator sets a token. Absent one there is nothing to guess at.
 const API_TOKEN = process.env.LOBBY_API_TOKEN || '';
 
-// A fresh deploy starts with no sites. Example sites under hostnames the
-// operator does not own would only confuse them, and a seed copied in on every
-// start would bring back a site they had deleted. The admin offers a starter
-// page for each routed hostname instead; examples/ in the repo shows the blocks.
+// A fresh deploy gets a front page and ten example sites under its own domain,
+// once per domain, never over an existing file (starter.js says why).
 function ensureSitesDir() {
   if (!fs.existsSync(SITES_DIR)) fs.mkdirSync(SITES_DIR, { recursive: true });
+  try {
+    require('./starter').seed({ dir: SITES_DIR });
+  } catch (err) {
+    console.error(`[starter] ${err.message}`);
+  }
 }
 
 // A hostname reaches the filesystem, so it is treated as hostile: lowercased,
@@ -100,7 +103,7 @@ function page(meta, bodyHtml, siteName, opts = {}) {
 <title>${escapeHtml(title)}</title>
 ${desc ? `<meta name="description" content="${escapeHtml(desc)}">` : ''}
 ${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : ''}
-${opts.markdown ? '<link rel="alternate" type="text/markdown" href="/site.md">' : ''}
+${opts.markdown ? '<link rel="alternate" type="text/markdown" href="site.md">' : ''}
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:type" content="website">
 <meta property="og:title" content="${escapeHtml(title)}">
@@ -135,6 +138,15 @@ function notFound(req, res) {
   </section>`;
   res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(page({ title: `No site for ${host}` }, body, host, { noindex: true }));
+}
+
+// The sites served at paths on the Lobby's own name, for its sitemap: they
+// have no hostname of their own to carry one.
+function pathSites(base) {
+  return store.list()
+    .filter(s => store.address(s.host).path)
+    .map(s => `  <url><loc>${base}/${store.pathSlug(s.host)}/</loc><lastmod>${s.updated.slice(0, 10)}</lastmod></url>\n`)
+    .join('');
 }
 
 const server = http.createServer((req, res) => {
@@ -172,27 +184,59 @@ const server = http.createServer((req, res) => {
     return res.end('ok\n');
   }
 
-  const file = findSiteFile(req.headers.host);
-  if (!file) return notFound(req, res);
-
+  // A site one label below the Lobby's own name is also served at a path on
+  // it: lobby.example.com/lumen/ is lumen.lobby.example.com.md. That gives
+  // every such site an address without a wildcard route. When the wildcard is
+  // routed the site's own hostname is the one address, so the path redirects.
+  let pathname = url.pathname;
+  let file = null;
+  let base = '';
+  const own = store.lobbyDomain();
+  const asked = siteNameFor(req.headers.host);
+  const atPath = own && asked === own ? /^\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(\/.*)?$/.exec(pathname) : null;
+  if (atPath) {
+    const siteHost = `${atPath[1]}.${own}`;
+    const candidate = path.join(SITES_DIR, `${siteHost}.md`);
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      if (store.isRouted(siteHost)) {
+        res.writeHead(301, { Location: `${scheme(req)}://${siteHost}${atPath[2] || '/'}${url.search}` });
+        return res.end();
+      }
+      // One address per page: /lumen and /lumen/ would otherwise be two, and
+      // only the one with the slash resolves the page's relative links.
+      if (!atPath[2]) {
+        res.writeHead(301, { Location: `/${atPath[1]}/${url.search}` });
+        return res.end();
+      }
+      // robots.txt and sitemap.xml belong to the hostname, not to a page on it.
+      if (atPath[2] === '/robots.txt' || atPath[2] === '/sitemap.xml') return notFound(req, res);
+      file = candidate;
+      pathname = atPath[2];
+      base = `${scheme(req)}://${own}/${atPath[1]}`;
+    }
+  }
+  if (!file) {
+    file = findSiteFile(req.headers.host);
+    if (!file) return notFound(req, res);
+    base = `${scheme(req)}://${path.basename(file, '.md')}`;
+  }
   const host = path.basename(file, '.md');
-  const base = `${scheme(req)}://${host}`;
 
-  if (url.pathname === '/robots.txt') {
+  if (pathname === '/robots.txt') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${base}/sitemap.xml\n`);
   }
 
   // One host, one page — so the sitemap is short. It exists anyway, because a
   // crawler that finds one tells the next.
-  if (url.pathname === '/sitemap.xml') {
+  if (pathname === '/sitemap.xml') {
     let lastmod = '';
     try { lastmod = fs.statSync(file).mtime.toISOString().slice(0, 10); } catch (e) {}
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
     return res.end(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${base}/</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>
-</urlset>
+${host === own ? pathSites(base) : ''}</urlset>
 `);
   }
 
@@ -205,13 +249,13 @@ const server = http.createServer((req, res) => {
 
   // Serving the source verbatim is the point of the format, not a debug hatch:
   // an agent or an LLM reads the same text a human edits.
-  if (url.pathname === '/site.md') {
+  if (pathname === '/site.md') {
     res.writeHead(200, sourceHeaders);
     return res.end(fs.readFileSync(file));
   }
 
   // Where an agent looks first for the version of a site meant for it.
-  if (url.pathname === '/llms.txt') {
+  if (pathname === '/llms.txt') {
     const { meta } = parseFrontmatter(fs.readFileSync(file, 'utf8'));
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end(aeo.llmsTxt({ meta, base, siteName: host }));
@@ -220,7 +264,7 @@ const server = http.createServer((req, res) => {
   // A site is one page. Serving it at every path produced an unlimited supply
   // of URLs that all answered 200 with the same words — duplicate content by
   // construction, and no way for anything to be genuinely missing.
-  if (url.pathname !== '/') return notFound(req, res);
+  if (pathname !== '/') return notFound(req, res);
 
   // An agent that asks for markdown gets the source at the page's own address.
   // Vary tells a cache in front that the same URL has two answers.
@@ -234,7 +278,8 @@ const server = http.createServer((req, res) => {
     const { meta, body } = parseFrontmatter(src);
     const isAdmin = admin.enabled() && admin.isLoggedIn(req);
     const blocks = parseBlocks(body);
-    const html = renderBlocks(blocks, { isAdmin });
+    const port = String(req.headers.host || '').split(':')[1] || '';
+    const html = renderBlocks(blocks, { isAdmin, scheme: scheme(req), port });
     const editable = isAdmin
       ? `<a href="/admin/edit?host=${encodeURIComponent(path.basename(file, '.md'))}" style="position:fixed;right:1rem;bottom:1rem;z-index:9;background:#111;color:#fff;padding:.55rem 1rem;border-radius:999px;text-decoration:none;font:600 14px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)">Edit this page</a>`
       : '';
