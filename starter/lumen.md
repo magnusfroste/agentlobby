@@ -1,5 +1,5 @@
 ---
-title: "Lumen Week 2027 — three days about light, code and the things in between"
+title: "Lumen Week 2027 — light, code and the things in between"
 description: "A small conference for creative coders: 400 people, one stage, workshops in the afternoon. Malmö, 14–16 May 2027."
 tags: example, event
 theme: playful

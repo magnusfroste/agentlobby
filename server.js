@@ -5,12 +5,15 @@
 // is a file, so publishing is writing one, and backing up is copying a folder.
 
 const http = require('http');
+const zlib = require('zlib');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { parseFrontmatter, parseBlocks, parseItems, renderBlocks, escapeHtml } = require('./render');
 const aeo = require('./aeo');
 const styles = require('./styles');
-const { siteCss } = require('./themes');
+const { siteCss, THEMES, themeColors, normaliseHex } = require('./themes');
+const { imageUrls } = require('./images');
 const mcp = require('./mcp');
 const admin = require('./admin');
 const store = require('./store');
@@ -35,6 +38,39 @@ function ensureSitesDir() {
   } catch (err) {
     console.error(`[starter] ${err.message}`);
   }
+}
+
+// Every page, source and feed goes out through here. Three things a crawler
+// counts: an ETag, so a page that has not changed costs a 304 and not the
+// whole page again; Last-Modified from the file, which is when the site last
+// changed; and compression, which makes a 30 kB page 7 kB.
+function send(req, res, status, headers, body, { mtime } = {}) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''));
+  const vary = new Set(String(headers.Vary || '').split(',').map(v => v.trim()).filter(Boolean));
+  vary.add('Accept-Encoding');
+  const out = { ...headers, Vary: [...vary].join(', ') };
+  if (status === 200) {
+    out.ETag = `"${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)}"`;
+    if (mtime) out['Last-Modified'] = mtime.toUTCString();
+    const match = String(req.headers['if-none-match'] || '').split(',').map(t => t.trim().replace(/^W\//, ''));
+    if (match.includes(out.ETag)) {
+      delete out['Content-Type'];
+      res.writeHead(304, out);
+      return res.end();
+    }
+  }
+  const accept = String(req.headers['accept-encoding'] || '');
+  let payload = buf;
+  if (buf.length > 1024 && /\bbr\b/.test(accept)) {
+    payload = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+    out['Content-Encoding'] = 'br';
+  } else if (buf.length > 1024 && /\bgzip\b/.test(accept)) {
+    payload = zlib.gzipSync(buf);
+    out['Content-Encoding'] = 'gzip';
+  }
+  out['Content-Length'] = payload.length;
+  res.writeHead(status, out);
+  res.end(payload);
 }
 
 // A hostname reaches the filesystem, so it is treated as hostile: lowercased,
@@ -93,8 +129,18 @@ function page(meta, bodyHtml, siteName, opts = {}) {
   // with the same words, which is the one SEO mistake this format could
   // otherwise not make.
   const canonical = opts.canonical || '';
-  const image = meta.image || '';
+  // A link preview without a picture is a grey box. When the page names no
+  // share image, its first picture is a better one than none.
+  const image = meta.image || opts.image || '';
   const noindex = String(meta.noindex || '').toLowerCase() === 'true' || opts.noindex;
+  // The browser bar and the search result's icon: the theme's background per
+  // colour scheme, and the page's own icon or one drawn from its initial.
+  const colors = themeColors(THEMES[meta.theme] || THEMES.default);
+  const themeColor = colors.both
+    ? `<meta name="theme-color" content="${escapeHtml(colors.both.background)}">`
+    : `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${escapeHtml(colors.light.background)}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${escapeHtml(colors.dark.background)}">`;
+  const icon = meta.icon ? escapeHtml(meta.icon) : 'favicon.svg';
   return `<!doctype html>
 <html lang="${escapeHtml(meta.lang || 'en')}">
 <head>
@@ -105,11 +151,15 @@ ${desc ? `<meta name="description" content="${escapeHtml(desc)}">` : ''}
 ${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : ''}
 ${opts.markdown ? '<link rel="alternate" type="text/markdown" href="site.md">' : ''}
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
+${opts.markdown ? `<link rel="icon" href="${icon}"${meta.icon ? '' : ' type="image/svg+xml"'}>
+${themeColor}` : ''}
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="${escapeHtml(meta.organization || siteName)}">
 <meta property="og:title" content="${escapeHtml(title)}">
 ${desc ? `<meta property="og:description" content="${escapeHtml(desc)}">` : ''}
 ${canonical ? `<meta property="og:url" content="${escapeHtml(canonical)}">` : ''}
 ${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ''}
+${image && (meta.imageAlt || meta.title) ? `<meta property="og:image:alt" content="${escapeHtml(meta.imageAlt || meta.title)}">` : ''}
 <meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
 ${opts.jsonLd || ''}
 <style>${styles}</style>
@@ -136,8 +186,17 @@ function notFound(req, res) {
     <h2>Nothing is published for <code>${escapeHtml(host || 'this hostname')}</code>.</h2>
     ${canCreate ? `<p class="actions"><a class="btn btn-primary" href="/admin/edit?host=${encodeURIComponent(host)}&new=1">Create this site</a></p>` : ''}
   </section>`;
-  res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(page({ title: `No site for ${host}` }, body, host, { noindex: true }));
+  send(req, res, 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, page({ title: `No site for ${host}` }, body, host, { noindex: true }));
+}
+
+function faviconSvg(meta, host) {
+  const colors = themeColors(THEMES[meta.theme] || THEMES.default);
+  const palette = colors.both || colors.light;
+  const accent = normaliseHex(meta.accent) || palette.accent;
+  const n = parseInt(accent.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  const letter = (String(meta.organization || meta.title || host).trim().match(/[\p{L}\p{N}]/u) || ['L'])[0].toUpperCase();
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${escapeHtml(accent)}"/><text x="32" y="44" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="${lum > 0.6 ? '#111111' : '#ffffff'}">${escapeHtml(letter)}</text></svg>`;
 }
 
 // The sites served at paths on the Lobby's own name, for its sitemap: they
@@ -221,10 +280,10 @@ const server = http.createServer((req, res) => {
     base = `${scheme(req)}://${path.basename(file, '.md')}`;
   }
   const host = path.basename(file, '.md');
+  const mtime = fs.statSync(file).mtime;
 
   if (pathname === '/robots.txt') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${base}/sitemap.xml\n`);
+    return send(req, res, 200, { 'Content-Type': 'text/plain; charset=utf-8' }, `User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${base}/sitemap.xml\n`);
   }
 
   // One host, one page — so the sitemap is short. It exists anyway, because a
@@ -232,8 +291,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/sitemap.xml') {
     let lastmod = '';
     try { lastmod = fs.statSync(file).mtime.toISOString().slice(0, 10); } catch (e) {}
-    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
-    return res.end(`<?xml version="1.0" encoding="UTF-8"?>
+    return send(req, res, 200, { 'Content-Type': 'application/xml; charset=utf-8' }, `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${base}/</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>
 ${host === own ? pathSites(base) : ''}</urlset>
@@ -250,15 +308,24 @@ ${host === own ? pathSites(base) : ''}</urlset>
   // Serving the source verbatim is the point of the format, not a debug hatch:
   // an agent or an LLM reads the same text a human edits.
   if (pathname === '/site.md') {
-    res.writeHead(200, sourceHeaders);
-    return res.end(fs.readFileSync(file));
+    return send(req, res, 200, sourceHeaders, fs.readFileSync(file), { mtime });
+  }
+
+  // A site with no icon of its own gets one drawn from its initial in its
+  // accent colour, so a tab and a search result show which site it is.
+  if (pathname === '/favicon.svg') {
+    const { meta } = parseFrontmatter(fs.readFileSync(file, 'utf8'));
+    return send(req, res, 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }, faviconSvg(meta, host), { mtime });
+  }
+  if (pathname === '/favicon.ico') {
+    res.writeHead(301, { Location: 'favicon.svg' });
+    return res.end();
   }
 
   // Where an agent looks first for the version of a site meant for it.
   if (pathname === '/llms.txt') {
     const { meta } = parseFrontmatter(fs.readFileSync(file, 'utf8'));
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(aeo.llmsTxt({ meta, base, siteName: host }));
+    return send(req, res, 200, { 'Content-Type': 'text/plain; charset=utf-8' }, aeo.llmsTxt({ meta, base, siteName: host }), { mtime });
   }
 
   // A site is one page. Serving it at every path produced an unlimited supply
@@ -269,8 +336,7 @@ ${host === own ? pathSites(base) : ''}</urlset>
   // An agent that asks for markdown gets the source at the page's own address.
   // Vary tells a cache in front that the same URL has two answers.
   if (aeo.wantsMarkdown(req.headers.accept)) {
-    res.writeHead(200, { ...sourceHeaders, Vary: 'Accept', 'Cache-Control': 'no-cache' });
-    return res.end(fs.readFileSync(file));
+    return send(req, res, 200, { ...sourceHeaders, Vary: 'Accept', 'Cache-Control': 'no-cache' }, fs.readFileSync(file), { mtime });
   }
 
   try {
@@ -285,12 +351,16 @@ ${host === own ? pathSites(base) : ''}</urlset>
       : '';
     const requested = siteNameFor(req.headers.host);
     const canonical = requested ? `${base}/` : '';
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', Vary: 'Accept' });
-    res.end(page(meta, html + editable, host, {
+    const image = meta.image || imageUrls(src).find(u => u !== meta.logo) || '';
+    // The first picture is usually the largest thing on screen when the page
+    // opens, so it is fetched first and not lazily; the rest wait their turn.
+    const content = (html + editable).replace(/<img([^>]*?) loading="lazy">/, '<img$1 fetchpriority="high">');
+    send(req, res, 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', Vary: 'Accept' }, page(meta, content, host, {
       canonical,
+      image,
       markdown: true,
-      jsonLd: aeo.jsonLd({ meta, canonical, siteName: host, faqs: aeo.faqPairs(blocks, parseItems) })
-    }));
+      jsonLd: aeo.jsonLd({ meta, canonical, siteName: host, image, modified: mtime.toISOString(), faqs: aeo.faqPairs(blocks, parseItems) })
+    }), { mtime });
   } catch (err) {
     console.error(`[render] ${file}: ${err.message}`);
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });

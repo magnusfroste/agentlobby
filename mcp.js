@@ -20,6 +20,7 @@
 const { listThemes } = require('./themes');
 const store = require('./store');
 const { lintSite } = require('./lint');
+const { parseFrontmatter } = require('./render');
 const { imageWarnings } = require('./images');
 const { FORMAT, BLOCKS, ALIASES, UNIVERSAL_ATTRS, TONES, FRONTMATTER, FONTS } = require('./blocks');
 
@@ -62,7 +63,10 @@ const TOOLS = {
     description: 'Review a page without saving it: unknown blocks, attributes or fields, unclosed or nested blocks, missing title, description or alt text, broken #anchors, an accent colour too faint for the theme, and pictures whose URL does not answer with an image. Returns warnings with line numbers, the block outline, and under verify the contact details and quoted people that only a real source can confirm',
     inputSchema: {
       type: 'object',
-      properties: { content: { type: 'string', description: 'The complete markdown source' } },
+      properties: {
+        content: { type: 'string', description: 'The complete markdown source' },
+        host: { type: 'string', description: 'Optional. The hostname it will be published at, so another site with the same title or description is found and this one is not counted against itself' }
+      },
       required: ['content']
     }
   },
@@ -168,7 +172,7 @@ function fail(message) { return { content: [{ type: 'text', text: JSON.stringify
 // it, and the review of the whole page. write_site and patch_site share it,
 // so a one-line edit is checked exactly as a rewrite is.
 async function saved(result, content, verb) {
-  const review = await reviewOf(content);
+  const review = await reviewOf(content, result.host);
   const routed = store.address(result.host).live;
   return ok({
     ...result,
@@ -188,11 +192,26 @@ async function saved(result, content, verb) {
 
 // The checker's review plus the one check that needs the network: whether the
 // pictures are there.
-async function reviewOf(content) {
+async function reviewOf(content, host = '') {
   const review = lintSite(content);
   const images = await imageWarnings(content);
-  const warnings = [...review.warnings, ...images];
+  const warnings = [...review.warnings, ...images, ...duplicateWarnings(content, host)];
   return { ...review, warnings, ok: warnings.length === 0 };
+}
+
+// With thousands of pages, two that share a title or a description compete
+// for the same search and one of them is dropped. Only the lobby can see
+// every page at once, so it says which one.
+function duplicateWarnings(content, host) {
+  const { meta } = parseFrontmatter(String(content || ''));
+  const same = (a, b) => a && b && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const others = store.list().filter(s => s.host !== host);
+  const out = [];
+  const t = others.find(s => same(s.title, meta.title));
+  if (t) out.push(`search: ${t.host} has the same title. Two pages with one title compete for the same search; make each say what is different about it.`);
+  const d = others.find(s => same(s.description, meta.description));
+  if (d) out.push(`search: ${d.host} has the same description. Write one for this page.`);
+  return out;
 }
 
 // Contact details and quoted people are right on a real page and invented on
@@ -230,7 +249,7 @@ async function callTool(name, args) {
     }
 
     case 'check_site': {
-      const review = await reviewOf(args.content);
+      const review = await reviewOf(args.content, args.host ? String(args.host).toLowerCase() : '');
       return ok({ ...review, note: verifyNote(review.verify) });
     }
 

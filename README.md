@@ -325,6 +325,25 @@ request without running anything. On top of that each site emits a canonical
 URL, Open Graph and Twitter card tags, `robots.txt` and a `sitemap.xml`, and
 returns a real 404 for anything that is not its one page.
 
+Every response also carries what a crawler counts:
+
+- **Compression** (brotli or gzip, as asked) and `Vary: Accept-Encoding`.
+- **An ETag and `Last-Modified`** from the file, so an unchanged page costs a
+  `304` instead of the whole page.
+- **A share image even without `image:`**: the page's first picture becomes
+  `og:image` and `primaryImageOfPage`, and the card turns large.
+- **The first picture is fetched first** (`fetchpriority="high"`), since it is
+  usually the largest thing on screen; the rest stay lazy.
+- **An icon**: `icon:` in frontmatter, or one drawn at `/favicon.svg` from the
+  title's initial in the accent colour, plus `theme-color` per colour scheme.
+- **JSON-LD** with `dateModified` from the file.
+
+The review (`check_site`, `write_site`, `patch_site`) gives search advice an
+agent cannot see for itself: a title over 65 characters, a description under 50,
+no or several `#` headlines, a skipped heading level, a page under 80 words,
+link text like "click here", a page that looks Swedish without `lang: sv`, and
+a title or description another site in the lobby already uses.
+
 Frontmatter carries the rest:
 
 | Key | Effect |
@@ -332,7 +351,9 @@ Frontmatter carries the rest:
 | `title` | `<title>`, `og:title` |
 | `description` | meta description, `og:description` |
 | `lang` | the `lang` attribute — set it, the default is `en` |
-| `image` | `og:image`, and upgrades the Twitter card to a large image |
+| `icon` | the tab and search-result icon; without it one is drawn from the title's initial |
+| `imageAlt` | `og:image:alt` for the share image |
+| `image` | `og:image`, and upgrades the Twitter card to a large image; without it the first picture on the page is used |
 | `noindex: true` | keeps a site out of search results |
 | `organization` | an `Organization` in the page's JSON-LD, and the page's publisher |
 | `logo` | that organization's logo |

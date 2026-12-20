@@ -5,7 +5,7 @@ const { lintSite } = require('../lint');
 
 const GOOD = `---
 title: Rope
-description: Braided rope, sold by the metre.
+description: Braided rope from Gothenburg, pull-tested to failure and sold by the metre.
 theme: swiss
 accent: "#096"
 font: serif
@@ -21,6 +21,10 @@ tags: campaign, founders
 [See prices](#prices){.primary}
 ::
 
+::text
+Braided in Gothenburg since 1904, our rope is pull-tested to failure in batches, stamped with the batch number and sold by the metre to riggers, sailors, climbers and anyone who needs a line that holds. We keep twelve diameters in stock, cut to length the same day, and ship anywhere in the EU within two working days. Every order comes with the test sheet for its batch, so you know the breaking load of the rope you hold, not of rope in general. Ask us about splicing, whipping and custom colours.
+::
+
 ::pricing{id=prices title="Prices" tone=soft}
 - name: Metre
   price: 20 kr
@@ -31,12 +35,15 @@ test('a clean page has no warnings and an outline', () => {
   const r = lintSite(GOOD);
   assert.deepStrictEqual(r.warnings, []);
   assert.strictEqual(r.ok, true);
-  assert.deepStrictEqual(r.outline, ['nav', 'hero', 'pricing']);
+  assert.deepStrictEqual(r.outline, ['nav', 'hero', 'text', 'pricing']);
   assert.strictEqual(r.theme, 'swiss');
 });
 
+// The tests below look at one concern each on a deliberately tiny page, so
+// the search advice a tiny page always gets (short description, few words) is
+// left out here; seo.test.js covers it.
 function only(src) {
-  return lintSite(src).warnings;
+  return lintSite(src).warnings.filter(w => !/^search: |^frontmatter: description is \d+ characters; search results show about/.test(w));
 }
 
 const HEAD = '---\ntitle: T\ndescription: D\n---\n\n::hero\n# Hi\n::\n\n';

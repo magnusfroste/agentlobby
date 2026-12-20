@@ -7,7 +7,8 @@ const { parseItems, renderBlocks, parseBlocks } = require('../render');
 const { lintSite } = require('../lint');
 const { imageWarnings, imageUrls } = require('../images');
 
-const page = (front, body) => `---\ntitle: T\ndescription: D\n${front}---\n\n::hero\n# Hi\n::\n\n${body}`;
+const FILL = 'Braided in Gothenburg since 1904, our rope is pull-tested to failure in batches, stamped with the batch number and sold by the metre to riggers, sailors, climbers and anyone who needs a line that holds. We keep twelve diameters in stock, cut to length the same day, and ship anywhere in the EU within two working days. Every order comes with the test sheet for its batch, so you know the breaking load of the rope you hold, not of rope in general. Ask us about splicing, whipping and custom colours.';
+const page = (front, body) => `---\ntitle: T\ndescription: A page long enough to say what it offers in a search result.\n${front}---\n\n::hero\n# Hi\n::\n\n::text\n${FILL}\n::\n\n${body}`;
 
 test('a quoted list value means the words inside', () => {
   const items = parseItems([

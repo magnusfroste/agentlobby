@@ -66,7 +66,7 @@ function faqPairs(blocks, parseItems) {
 // frontmatter names one, FAQPage when the page has questions with answers.
 // FAQ markup is what answer engines quote most directly, and it is exactly
 // what an ::faq block already holds.
-function jsonLd({ meta = {}, canonical = '', siteName = '', faqs = [] }) {
+function jsonLd({ meta = {}, canonical = '', siteName = '', image = '', modified = '', faqs = [] }) {
   const graph = [];
   const page = {
     '@type': 'WebPage',
@@ -75,7 +75,8 @@ function jsonLd({ meta = {}, canonical = '', siteName = '', faqs = [] }) {
   };
   if (meta.description) page.description = meta.description;
   if (canonical) page.url = canonical;
-  if (meta.image) page.primaryImageOfPage = meta.image;
+  if (image || meta.image) page.primaryImageOfPage = image || meta.image;
+  if (modified) page.dateModified = modified;
   graph.push(page);
 
   if (meta.organization) {
