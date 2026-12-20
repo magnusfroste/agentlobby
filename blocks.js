@@ -14,8 +14,18 @@
 // test/blocks.test.js fails until you do, because a version nobody remembers
 // to raise is worse than none.
 const FORMAT = {
-  version: 5,
+  version: 6,
   changes: [
+    {
+      version: 6,
+      date: '2026-12-20',
+      changed: [
+        'list_sites takes query, limit and offset, and answers with total and next_offset, for a lobby with thousands of sites',
+        'New tool copy_site: start a site from another one, with frontmatter keys set on the copy',
+        'New tool patch_sites: one patch_site change on every site with a tag, with dry_run',
+        'Every write, patch and delete keeps the previous version (the last 20): new tools list_versions and restore_site undo a mistake, a delete included'
+      ]
+    },
     {
       version: 5,
       date: '2026-12-20',

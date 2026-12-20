@@ -20,7 +20,7 @@
 const { listThemes } = require('./themes');
 const store = require('./store');
 const { lintSite } = require('./lint');
-const { parseFrontmatter } = require('./render');
+const { parseFrontmatter, setFrontmatter } = require('./render');
 const { imageWarnings } = require('./images');
 const { FORMAT, BLOCKS, ALIASES, UNIVERSAL_ATTRS, TONES, FRONTMATTER, FONTS } = require('./blocks');
 
@@ -34,6 +34,7 @@ Before writing your first page, call describe_format: it lists every block, its 
 Write pages with write_site; read the warnings it returns and fix them. check_site gives the same review without saving.
 Never invent contact details, people or quotes: each save lists them under verify, so you can check them against what you were given.
 To change part of a page that exists, use patch_site (frontmatter keys, or one exact piece of text) instead of sending the whole file again.
+With many pages: list_sites takes query, limit and offset; copy_site starts a page from another; patch_sites makes one change on every page with a tag (try dry_run first). Every write keeps the previous version: list_versions and restore_site undo a mistake, a delete included.
 For variety across many pages, change the theme, accent and font in frontmatter, the order of blocks, and tone= bands — not only the words.`;
 
 const TOOLS = {
@@ -48,7 +49,12 @@ const TOOLS = {
     description: 'List the sites this Lobby serves: hostname, title, description, theme, tags, last update, URL (its own hostname, or a path on the Lobby\'s domain) and whether a visitor can reach it',
     inputSchema: {
       type: 'object',
-      properties: { tag: { type: 'string', description: 'Optional. Only sites whose frontmatter tags include this one' } }
+      properties: {
+        tag: { type: 'string', description: 'Optional. Only sites whose frontmatter tags include this one' },
+        query: { type: 'string', description: 'Optional. Only sites whose hostname, title or description contains these words, case ignored' },
+        limit: { type: 'number', description: 'Optional. At most this many sites, 1–500 (default 100). total and next_offset say what is left' },
+        offset: { type: 'number', description: 'Optional. Skip this many, for the next page: pass the next_offset of the last answer' }
+      }
     }
   },
   read_site: {
@@ -106,6 +112,44 @@ const TOOLS = {
       type: 'object',
       properties: { host: { type: 'string' } },
       required: ['host']
+    }
+  },
+  copy_site: {
+    description: 'Start a new site from an existing one, e.g. one of the examples: the whole file is copied to a new hostname, with frontmatter keys set on the copy if given. Refuses to replace a site that exists. Answers like write_site',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Hostname of the site to copy' },
+        to: { type: 'string', description: 'Hostname of the new site' },
+        frontmatter: { type: 'object', description: 'Optional. Keys to set on the copy, e.g. {"title": "…", "description": "…", "tags": "campaign"}' }
+      },
+      required: ['from', 'to']
+    }
+  },
+  patch_sites: {
+    description: 'The same patch_site change on every site with a tag: frontmatter keys to set, or old and new text that must occur exactly once in each page. Each page is reviewed. Pages where old is missing or occurs several times are left alone and listed. dry_run: true shows what would change without saving. Every changed page keeps its previous version, so restore_site can undo it',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tag: { type: 'string', description: 'Change every site with this tag' },
+        frontmatter: { type: 'object', description: 'Keys to set on each page; null removes a key' },
+        old: { type: 'string', description: 'Exact text to replace in each page' },
+        new: { type: 'string', description: 'The text to put in its place' },
+        dry_run: { type: 'boolean', description: 'true reports what would change and saves nothing' }
+      },
+      required: ['tag']
+    }
+  },
+  list_versions: {
+    description: 'The kept earlier versions of a site, newest first: when it was replaced, by what (write, patch, delete, restore), its version and title. The last 20 writes are kept, and a deleted site keeps its versions',
+    inputSchema: { type: 'object', properties: { host: { type: 'string' } }, required: ['host'] }
+  },
+  restore_site: {
+    description: 'Put a kept version of a site back, also after delete_site. What is there now is kept in turn, so a restore can be undone',
+    inputSchema: {
+      type: 'object',
+      properties: { host: { type: 'string' }, version: { type: 'string', description: 'A version from list_versions' } },
+      required: ['host', 'version']
     }
   },
   list_themes: {
@@ -234,10 +278,68 @@ async function callTool(name, args) {
     case 'list_sites': {
       const domains = store.configuredDomains();
       const tag = String(args.tag || '').trim().toLowerCase();
-      const sites = store.list()
+      // A lobby with thousands of sites would fill an agent's context with
+      // one answer, so it comes in pages, and words narrow it first.
+      const words = String(args.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const matching = store.list()
         .filter(s => !tag || s.tags.includes(tag))
+        .filter(s => words.every(w => `${s.host} ${s.title} ${s.description}`.toLowerCase().includes(w)));
+      const limit = Math.min(500, Math.max(1, Math.floor(Number(args.limit) || 100)));
+      const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
+      const sites = matching.slice(offset, offset + limit)
         .map(s => { const where = store.address(s.host, domains); return { ...s, url: where.url, routed: where.live }; });
-      return ok({ sites, domains });
+      const next = offset + sites.length < matching.length ? offset + sites.length : null;
+      return ok({ total: matching.length, offset, next_offset: next, sites, domains });
+    }
+
+    case 'copy_site': {
+      const from = store.read(args.from);
+      if (!from) return fail(`No site for ${args.from}`);
+      if (store.read(args.to)) return fail(`${args.to} exists already. Pick a new hostname, or use write_site to replace it`);
+      let content = from.content;
+      if (args.frontmatter && typeof args.frontmatter === 'object') content = setFrontmatter(content, args.frontmatter);
+      const result = store.write(args.to, content);
+      return saved(result, content, `Copied from ${from.host}.`);
+    }
+
+    case 'patch_sites': {
+      const tag = String(args.tag || '').trim().toLowerCase();
+      if (!tag) return fail('tag is required: patch_sites changes every site with that tag');
+      const targets = store.list().filter(s => s.tags.includes(tag));
+      const changed = [];
+      const unchanged = [];
+      const skipped = [];
+      for (const site of targets) {
+        try {
+          if (args.dry_run) {
+            const preview = store.preview(site.host, { frontmatter: args.frontmatter, old: args.old, new: args.new });
+            (preview.changed ? changed : unchanged).push({ host: site.host, warnings: (await reviewOf(preview.content, site.host)).warnings.length });
+            continue;
+          }
+          const p = store.patch(site.host, { frontmatter: args.frontmatter, old: args.old, new: args.new });
+          if (!p.changed) { unchanged.push({ host: site.host }); continue; }
+          const review = await reviewOf(p.content, site.host);
+          changed.push({ host: site.host, version: p.version, warnings: review.warnings.length });
+        } catch (err) {
+          skipped.push({ host: site.host, reason: err.message });
+        }
+      }
+      const verb = args.dry_run ? 'Would change' : 'Changed';
+      return ok({
+        tag, dry_run: !!args.dry_run, changed, unchanged, skipped,
+        note: `${verb} ${changed.length} of ${targets.length} site(s) tagged ${tag}; ${unchanged.length} already said that; ${skipped.length} left alone.` +
+          (changed.some(c => c.warnings) ? ' Some have warnings: check_site or read_site them.' : '') +
+          (args.dry_run ? '' : ' list_versions and restore_site undo a page.')
+      });
+    }
+
+    case 'list_versions':
+      return ok({ host: args.host, versions: store.versions(args.host) });
+
+    case 'restore_site': {
+      const result = store.restore(args.host, String(args.version || ''));
+      const now = store.read(args.host);
+      return saved(result, now.content, `Restored version ${args.version}.`);
     }
 
     case 'read_site': {
