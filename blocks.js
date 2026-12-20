@@ -14,8 +14,17 @@
 // test/blocks.test.js fails until you do, because a version nobody remembers
 // to raise is worse than none.
 const FORMAT = {
-  version: 3,
+  version: 4,
   changes: [
+    {
+      version: 4,
+      date: '2026-12-20',
+      changed: [
+        'A list value written in quotes, "like this" or \'like this\', means the words inside; the quotes used to show on the page',
+        'check_site, write_site and patch_site warn when the accent has less than 3:1 contrast on a background of the theme, and when a picture URL does not answer with an image',
+        'Every check and save lists under verify the page\'s contact details (mailto:, tel:) and the people it quotes, to confirm before publishing'
+      ]
+    },
     {
       version: 3,
       date: '2026-12-20',

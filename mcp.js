@@ -20,6 +20,7 @@
 const { listThemes } = require('./themes');
 const store = require('./store');
 const { lintSite } = require('./lint');
+const { imageWarnings } = require('./images');
 const { FORMAT, BLOCKS, ALIASES, UNIVERSAL_ATTRS, TONES, FRONTMATTER, FONTS } = require('./blocks');
 
 const PROTOCOL = '2024-11-05';
@@ -30,6 +31,7 @@ const INSTRUCTIONS = `Lobby hosts landing pages: one markdown file per hostname.
 A site named <name>.<the Lobby's own domain> is served at that hostname when a wildcard routes it here, and otherwise at https://<the Lobby's own domain>/<name>/. write_site and list_sites give each site's URL.
 Before writing your first page, call describe_format: it lists every block, its attributes and fields, with examples, plus the themes and their colours. It has a version and a list of changes, so later you can tell what is new.
 Write pages with write_site; read the warnings it returns and fix them. check_site gives the same review without saving.
+Never invent contact details, people or quotes: each save lists them under verify, so you can check them against what you were given.
 To change part of a page that exists, use patch_site (frontmatter keys, or one exact piece of text) instead of sending the whole file again.
 For variety across many pages, change the theme, accent and font in frontmatter, the order of blocks, and tone= bands — not only the words.`;
 
@@ -57,7 +59,7 @@ const TOOLS = {
     }
   },
   check_site: {
-    description: 'Review a page without saving it: unknown blocks, attributes or fields, unclosed or nested blocks, missing title, description or alt text, broken #anchors. Returns warnings with line numbers and the block outline',
+    description: 'Review a page without saving it: unknown blocks, attributes or fields, unclosed or nested blocks, missing title, description or alt text, broken #anchors, an accent colour too faint for the theme, and pictures whose URL does not answer with an image. Returns warnings with line numbers, the block outline, and under verify the contact details and quoted people that only a real source can confirm',
     inputSchema: {
       type: 'object',
       properties: { content: { type: 'string', description: 'The complete markdown source' } },
@@ -165,8 +167,8 @@ function fail(message) { return { content: [{ type: 'text', text: JSON.stringify
 // What every save answers with: where the page is, whether anyone can reach
 // it, and the review of the whole page. write_site and patch_site share it,
 // so a one-line edit is checked exactly as a rewrite is.
-function saved(result, content, verb) {
-  const review = lintSite(content);
+async function saved(result, content, verb) {
+  const review = await reviewOf(content);
   const routed = store.address(result.host).live;
   return ok({
     ...result,
@@ -174,15 +176,36 @@ function saved(result, content, verb) {
     routed,
     warnings: review.warnings,
     outline: review.outline,
+    verify: review.verify,
     note: [
       verb,
       routed === false ? 'The hostname is not routed to this Lobby yet, so the URL will not answer until it is.' : '',
-      review.warnings.length ? `${review.warnings.length} warning(s): fix them and write again.` : 'No warnings.'
+      review.warnings.length ? `${review.warnings.length} warning(s): fix them and write again.` : 'No warnings.',
+      verifyNote(review.verify)
     ].filter(Boolean).join(' ')
   });
 }
 
-function callTool(name, args) {
+// The checker's review plus the one check that needs the network: whether the
+// pictures are there.
+async function reviewOf(content) {
+  const review = lintSite(content);
+  const images = await imageWarnings(content);
+  const warnings = [...review.warnings, ...images];
+  return { ...review, warnings, ok: warnings.length === 0 };
+}
+
+// Contact details and quoted people are right on a real page and invented on
+// a made-up one, and only the person the page is for can tell which. Said on
+// every save that has any, so it is never a surprise.
+function verifyNote(verify) {
+  const parts = [];
+  if (verify.contacts.length) parts.push(`contact details (${verify.contacts.join(', ')})`);
+  if (verify.quoted.length) parts.push(`words quoted from ${verify.quoted.join(', ')}`);
+  return parts.length ? `Publish only if they are real: ${parts.join(' and ')}. Do not invent them.` : '';
+}
+
+async function callTool(name, args) {
   switch (name) {
     case 'describe_format': {
       const guide = describeFormat(args.block ? String(args.block).toLowerCase() : '');
@@ -206,8 +229,10 @@ function callTool(name, args) {
       return ok(site);
     }
 
-    case 'check_site':
-      return ok(lintSite(args.content));
+    case 'check_site': {
+      const review = await reviewOf(args.content);
+      return ok({ ...review, note: verifyNote(review.verify) });
+    }
 
     case 'write_site': {
       const result = store.write(args.host, args.content, args.if_version);
@@ -277,13 +302,11 @@ function handle(req, res, body, { sitesDir, token }) {
       case 'tools/list':
         return reply({ tools: Object.entries(TOOLS).map(([name, t]) => ({ name, ...t })) });
       case 'tools/call':
-        try {
-          return reply(callTool(rpc.params?.name, rpc.params?.arguments || {}));
-        } catch (err) {
-          // A stale write is a normal outcome an agent should handle, not a
-          // server fault — say which version is current so it can re-read.
-          return reply(fail(err.conflict ? `${err.message} (current version ${err.currentVersion})` : err.message));
-        }
+        // A stale write is a normal outcome an agent should handle, not a
+        // server fault — say which version is current so it can re-read.
+        return Promise.resolve()
+          .then(() => callTool(rpc.params?.name, rpc.params?.arguments || {}))
+          .then(reply, err => reply(fail(err.conflict ? `${err.message} (current version ${err.currentVersion})` : err.message)));
       default:
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({

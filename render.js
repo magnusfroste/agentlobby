@@ -218,7 +218,27 @@ function parseItems(body) {
       if (keys.length) current[keys[keys.length - 1]] += ' ' + line.trim();
     }
   }
+  for (const item of items) {
+    for (const key of Object.keys(item)) item[key] = unquote(item[key]);
+  }
   return items;
+}
+
+// A value written the YAML way, "like this" or 'like this', means the words
+// inside. Agents quote a value that starts with a backtick or holds a colon,
+// and the quotes used to reach the page. Only a value wrapped whole is
+// unwrapped: "Hi," she said, "bye" keeps its quotes.
+function unquote(value) {
+  const v = String(value);
+  const q = v[0];
+  if (v.length < 2 || (q !== '"' && q !== "'") || v[v.length - 1] !== q) return v;
+  const inner = v.slice(1, -1);
+  if (q === '"') {
+    if (/(^|[^\\])"/.test(inner)) return v;
+    return inner.replace(/\\"/g, '"');
+  }
+  if (/'(?!')/.test(inner.replace(/''/g, ''))) return v;
+  return inner.replace(/''/g, "'");
 }
 
 function inline(text) {

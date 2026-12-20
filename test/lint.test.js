@@ -7,7 +7,7 @@ const GOOD = `---
 title: Rope
 description: Braided rope, sold by the metre.
 theme: swiss
-accent: "#0a7"
+accent: "#096"
 font: serif
 tags: campaign, founders
 ---

@@ -8,7 +8,7 @@
 
 const { parseFrontmatter, parseBlocks, parseItems, videoEmbed } = require('./render');
 const { BLOCKS, ALIASES, UNIVERSAL_ATTRS, TONES, ALIGNS, FRONTMATTER, FONTS, BUTTON_KINDS, spec } = require('./blocks');
-const { THEMES, normaliseHex } = require('./themes');
+const { THEMES, normaliseHex, themeColors } = require('./themes');
 
 function distance(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -37,6 +37,59 @@ function didYouMean(word, options) {
 
 const isWebUrl = u => /^https?:\/\//i.test(String(u || '').trim());
 
+// WCAG contrast between two #rrggbb colours, 1 to 21.
+function contrast(a, b) {
+  const lum = hex => {
+    const n = parseInt(hex.slice(1), 16);
+    const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+// The accent is used for links, eyebrows and button fills on the page
+// background, in every colour scheme the theme has. An agent picks it blind,
+// so a colour that vanishes on the dark background is only found by a
+// visitor. 3:1 is the WCAG floor for large text and interface parts.
+function accentWarnings(meta) {
+  const accent = normaliseHex(meta.accent);
+  if (!accent) return [];
+  const theme = THEMES[meta.theme] || THEMES.default;
+  const out = [];
+  for (const [scheme, c] of Object.entries(themeColors(theme))) {
+    const ratio = contrast(accent, normaliseHex(c.background) || c.background);
+    if (ratio < 3) {
+      const label = scheme === 'both' ? 'the background' : `the ${scheme} background`;
+      out.push(`accent ${accent} has contrast ${(Math.floor(ratio * 100) / 100).toFixed(2)}:1 on ${label} (${c.background}), so links and buttons are hard to see. Pick a colour that reaches 3:1 on every background the theme lists: ${Object.values(themeColors(theme)).map(x => x.background).join(', ')}.`);
+    }
+  }
+  return out;
+}
+
+// What only a person can confirm: the contact details a page sends visitors
+// to, and the people it quotes. An agent invents a plausible phone number or
+// testimonial as easily as a headline, and nothing in the format can tell.
+// They are listed back after every check rather than warned about, since on a
+// real page they are right and a warning on every save teaches an agent to
+// stop reading warnings.
+function contactsOf(src) {
+  const found = new Set();
+  for (const m of src.matchAll(/\b(mailto:|tel:)([^)\s"'>]+)/gi)) found.add(`${m[1].toLowerCase()}${m[2]}`);
+  return [...found];
+}
+
+function attributedOf(blocks) {
+  const people = [];
+  for (const b of blocks) {
+    if (b.type === 'quote' && b.attrs.by) people.push(b.attrs.role ? `${b.attrs.by} (${b.attrs.role})` : b.attrs.by);
+    if (b.type === 'testimonials') {
+      for (const i of parseItems(b.body)) if (i.by) people.push(i.role ? `${i.by} (${i.role})` : i.by);
+    }
+  }
+  return people;
+}
+
 function lintSite(content) {
   const warnings = [];
   const src = String(content || '');
@@ -55,6 +108,7 @@ function lintSite(content) {
   else if (meta.description.length > 170) warn('frontmatter', `description is ${meta.description.length} characters; search results cut it near 160.`);
   if (meta.theme && !THEMES[meta.theme]) warn('frontmatter', `theme "${meta.theme}" does not exist, so the default theme is used.${didYouMean(meta.theme, Object.keys(THEMES))} Themes: ${Object.keys(THEMES).join(', ')}.`);
   if (meta.accent && !normaliseHex(meta.accent)) warn('frontmatter', `accent "${meta.accent}" is not a #rgb or #rrggbb colour, so it is ignored.`);
+  for (const w of accentWarnings(meta)) warn('frontmatter', w);
   if (meta.font && !FONTS[meta.font.toLowerCase()]) warn('frontmatter', `font "${meta.font}" is not one of ${Object.keys(FONTS).join(', ')}.`);
   if (meta.image && !isWebUrl(meta.image)) warn('frontmatter', 'image should be a full https:// URL, or link previews cannot fetch it.');
   for (const key of Object.keys(meta)) {
@@ -141,7 +195,10 @@ function lintSite(content) {
 
   const outline = blocks.map(b => (b.implicit ? 'text' : b.type));
   if (!blocks.some(b => b.type === 'hero')) warn('', 'No ::hero. A landing page usually opens with one.');
-  return { ok: warnings.length === 0, warnings, outline, title: meta.title || '', theme: meta.theme || 'default' };
+  return {
+    ok: warnings.length === 0, warnings, outline, title: meta.title || '', theme: meta.theme || 'default',
+    verify: { contacts: contactsOf(src), quoted: attributedOf(blocks) }
+  };
 }
 
-module.exports = { lintSite, closest };
+module.exports = { lintSite, closest, contrast };
