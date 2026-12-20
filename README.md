@@ -220,6 +220,7 @@ SITES_DIR=/tmp/lobby AGENTHOTEL_DOMAINS="lobby.localhost,*.lobby.localhost" CANO
 | `LOBBY_ADMIN_USER` | `admin` | Admin username |
 | `AGENTHOTEL_DOMAINS` | *(unset)* | Hostnames routed here, so the admin can show which sites are live. The first plain name is the Lobby's own, where the front page is written |
 | `LOBBY_STARTER` | *(on)* | `off` skips the front page and examples |
+| `LOBBY_CHECK_IMAGES` | *(on)* | `off` stops the review from asking picture hosts whether a page's images exist, for a Lobby with no way out |
 
 ## Themes
 
@@ -275,7 +276,7 @@ AgentHotel's own endpoint.
 | Tool | What it does |
 | --- | --- |
 | `describe_format` | The format itself: its version and what changed, frontmatter keys, every block with its attributes, fields and an example, the attributes every block takes, themes with their colours. Pass `block` for one |
-| `check_site` | Reviews a page without saving it, with line numbers |
+| `check_site` | Reviews a page without saving it, with line numbers: the format, an accent too faint for the theme (under 3:1), and pictures that do not answer with an image. Under `verify` it lists the page's `mailto:`/`tel:` details and quoted people, for the agent to confirm rather than invent |
 | `write_site` | Creates or replaces a site. Answers with the URL, whether the hostname is routed here, and the same warnings as `check_site` |
 | `patch_site` | Changes part of a site without resending it: `frontmatter` keys to set (`null` removes one), or `old` and `new` for one exact piece of text that must occur once. Answers like `write_site`, with the review of the whole page |
 | `read_site` | The source and its version, for a write that refuses to clobber |

@@ -12,6 +12,8 @@ before(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lobby-mcp-'));
   process.env.SITES_DIR = dir;
   process.env.AGENTHOTEL_DOMAINS = '*.lobby.example';
+  // Pictures are checked over the network; images.test.js covers that with a local server.
+  process.env.LOBBY_CHECK_IMAGES = 'off';
   mcp = require('../mcp');
 });
 
@@ -73,7 +75,8 @@ test('describe_format opens with its version and what changed, newest first', as
   assert.deepStrictEqual(Object.keys(all).slice(0, 2), ['version', 'changes']);
   assert.strictEqual(all.changes[0].version, all.version);
   assert.ok(all.changes.find(c => c.version === 2).changed.some(line => /patch_site/.test(line)));
-  assert.ok(all.changes[0].changed.some(line => /tag=/.test(line)));
+  assert.ok(all.changes.find(c => c.version === 3).changed.some(line => /tag=/.test(line)));
+  assert.ok(all.changes[0].changed.some(line => /verify/.test(line)));
   assert.ok(all.changes.at(-1).version < all.version);
 });
 
@@ -132,7 +135,7 @@ test('patch_site fixes one thing and reviews the whole page like write_site', as
   assert.ok(w.warnings.some(x => /description is \d+ characters/.test(x)));
 
   const p = (await tool('patch_site', { host: 'patch.lobby.example', frontmatter: { description: 'Short and sweet.' }, if_version: w.version })).data;
-  assert.deepStrictEqual(Object.keys(p).sort(), ['bytes', 'changed', 'host', 'note', 'outline', 'routed', 'url', 'version', 'warnings']);
+  assert.deepStrictEqual(Object.keys(p).sort(), ['bytes', 'changed', 'host', 'note', 'outline', 'routed', 'url', 'verify', 'version', 'warnings']);
   assert.strictEqual(p.url, 'https://patch.lobby.example/');
   assert.strictEqual(p.routed, true);
   assert.strictEqual(p.changed, true);
@@ -166,4 +169,16 @@ test('patch_site says what went wrong instead of guessing', async () => {
   assert.match(missing.data.error, /No site for nobody\.lobby\.example/);
   const empty = await tool('patch_site', { host: 'patch.lobby.example' });
   assert.match(empty.data.error, /Nothing to change/);
+});
+
+test('a save lists contact details and quoted people, and says to publish only real ones', async () => {
+  const content = '---\ntitle: V\ndescription: D\n---\n\n::hero\n# Hi\n[Mail](mailto:hi@acme.example){.primary}\n::\n\n::quote{by="Ann"}\nGreat.\n::\n';
+  const w = (await tool('write_site', { host: 'verify.lobby.example', content })).data;
+  assert.deepStrictEqual(w.verify, { contacts: ['mailto:hi@acme.example'], quoted: ['Ann'] });
+  assert.match(w.note, /Publish only if they are real: contact details \(mailto:hi@acme\.example\) and words quoted from Ann\. Do not invent them\./);
+  const c = (await tool('check_site', { content })).data;
+  assert.deepStrictEqual(c.verify, w.verify);
+  assert.match(c.note, /Do not invent them/);
+  const plain = (await tool('check_site', { content: '---\ntitle: V\ndescription: D\n---\n\n::hero\n# Hi\n::\n' })).data;
+  assert.strictEqual(plain.note, '');
 });
