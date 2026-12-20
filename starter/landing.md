@@ -10,6 +10,7 @@ footer: "AgentLobby · open source, MIT · this page is {{domain}}.md, read it a
 - What it is → #what
 - Run by an agent → #agent
 - Examples → #examples
+- Lobby or Pages → #pages
 - GitHub → https://github.com/magnusfroste/agentlobby
 ::
 
@@ -72,6 +73,28 @@ page, so nothing waits for DNS. A site on a domain of its own, like
   label: from write to live
 - value: 20
   label: blocks, 8 themes
+::
+
+::compare{id=pages title="Lobby or AgentPages?" columns="AgentLobby, AgentPages"}
+- row: What the agent sends
+  values: Markdown, one file per site; Finished files: HTML, CSS and JavaScript
+- row: Made for
+  values: Landing pages, offers, events, a page per customer; Games, apps, tools, Vite and React builds
+- row: Agents it suits
+  values: Agents that write; Agents that build, like a Hermes coding in its workspace
+- row: The look
+  values: 8 themes, drawn by the server; Whatever the agent builds
+- row: Search tags, sitemap and structured data
+  values: Built in; The agent writes its own tags
+- row: Code of its own running in the browser
+  values: no; yes
+- row: Thousands of sites and one edit across a tag
+  values: yes; no
+::
+
+::text
+Does it need code of its own to run? Use [AgentPages](https://github.com/magnusfroste/agentpages).
+Is it a page of text, pictures, prices and a button? Write it here. The two run side by side, and an agent can have both.
 ::
 
 ::sites{id=examples title="Ten examples to start from" tag=example}

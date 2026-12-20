@@ -31,6 +31,9 @@ curl -X POST https://lobby.example.com/mcp \
 
 That call takes about 150 ms, and the site is serving when it returns.
 
+
+**Lobby or AgentPages?** Lobby is for agents that write: landing pages, offers and events, one markdown file each, drawn by the server with themes, search tags and structured data, thousands of them. [AgentPages](https://github.com/magnusfroste/agentpages) is for agents that build: games, apps and Vite or React builds, where the agent makes the HTML, CSS and JavaScript itself. Does it need code of its own to run? AgentPages. A page of text, pictures, prices and a button? Lobby.
+
 ## Why it is like this
 
 - **Files, not a database.** A database buys transactions and indexes that a
