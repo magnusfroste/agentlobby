@@ -118,6 +118,8 @@ function listPage() {
   const haveFile = new Set(sites.map(s => s.host));
 
   const fallback = store.fallbackSite();
+  // Who changed it last, when the lobby knows: a hotel guest, admin or token.
+  const by = host => { const c = store.lastChange(host); return c ? ` · ${esc(c.who)}` : ''; };
   const rows = sites.map(s => {
     const where = store.address(s.host, domains);
     const live = where.live;
@@ -135,7 +137,7 @@ function listPage() {
       <td class="host">${host}</td>
       <td>${esc(s.title)}</td>
       <td>${tag}</td>
-      <td class="note">${(s.bytes / 1024).toFixed(1)} kB · ${esc(s.updated.slice(0, 16).replace('T', ' '))}</td>
+      <td class="note">${(s.bytes / 1024).toFixed(1)} kB · ${esc(s.updated.slice(0, 16).replace('T', ' '))}${by(s.host)}</td>
       <td class="act"><a class="btn ghost" href="/admin/edit?host=${encodeURIComponent(s.host)}">Edit</a></td>
     </tr>`;
   }).join('');
@@ -154,7 +156,7 @@ function listPage() {
 
   return shell('Sites', `
     <table>
-      <tr><th>Hostname</th><th>Title</th><th></th><th>Size · updated</th><th></th></tr>
+      <tr><th>Hostname</th><th>Title</th><th></th><th>Size · updated · by</th><th></th></tr>
       ${rows}${missing}
     </table>
     <div class="row">
@@ -259,7 +261,7 @@ function handle(req, res, url, body) {
     const host = store.safeHost(f.host);
     if (!host) return send(res, 400, shell('Bad host', '<p class="err">That is not a valid hostname.</p>'));
     try {
-      store.write(host, f.content, f.version || undefined);
+      store.write(host, f.content, f.version || undefined, 'write', 'admin');
       return redirect(res, `/admin/edit?host=${encodeURIComponent(host)}&saved=1`);
     } catch (err) {
       const current = store.read(host);
@@ -275,7 +277,7 @@ function handle(req, res, url, body) {
 
   if (p === '/admin/delete' && req.method === 'POST') {
     const host = store.safeHost(form(body).host);
-    if (host) store.remove(host);
+    if (host) store.remove(host, 'admin');
     return redirect(res, '/admin');
   }
 

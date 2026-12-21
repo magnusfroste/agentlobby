@@ -14,8 +14,16 @@
 // test/blocks.test.js fails until you do, because a version nobody remembers
 // to raise is worse than none.
 const FORMAT = {
-  version: 6,
+  version: 7,
   changes: [
+    {
+      version: 7,
+      date: '2026-12-21',
+      changed: [
+        'Every change records who made it: a hotel guest by the name the reception gives, "admin" in the browser, "token" otherwise. It is recorded, not enforced',
+        'read_site and list_sites carry last_change {who, at, action}; list_versions says who wrote each version (written_by) and who replaced it (replaced_by)'
+      ]
+    },
     {
       version: 6,
       date: '2026-12-20',

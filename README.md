@@ -226,6 +226,10 @@ SITES_DIR=/tmp/lobby AGENTHOTEL_DOMAINS="lobby.localhost,*.lobby.localhost" CANO
 | `LOBBY_KEEP_VERSIONS` | `20` | Earlier versions kept per site, in `.versions/` in the sites folder |
 | `LOBBY_CHECK_IMAGES` | *(on)* | `off` stops the review from asking picture hosts whether a page's images exist, for a Lobby with no way out |
 
+
+### Who changed a page
+
+Every change is recorded with who made it: a guest of an AgentHotel by the name the reception sends in `X-Hotel-Guest`, a person in `/admin` as `admin`, and anything else that holds the token as `token`. `read_site` and `list_sites` carry `last_change` (`who`, `at`, `action`), `list_versions` says who wrote and who replaced each version, the admin list shows the last one, and the log gets a line per change. It records and does not lock: any holder of the token can still change any page, and one that calls directly can name itself. The record is `.versions/<host>/log.jsonl`, the newest 200 changes per site.
 ## Themes
 
 Set `theme:` in frontmatter. Each theme is a palette, a typeface pairing and
@@ -287,7 +291,7 @@ AgentHotel's own endpoint.
 | `list_sites` | Sites with title, description, theme, tags, URL and routing, 100 at a time. `tag` and `query` narrow it, `limit` and `offset` page through it; the answer has `total` and `next_offset` |
 | `copy_site` | Starts a new site from an existing one, e.g. an example, with frontmatter keys set on the copy. Never replaces a site |
 | `patch_sites` | One `patch_site` change on every site with a tag. Pages where the text is missing are left alone and listed; `dry_run` saves nothing |
-| `list_versions` | A site's kept earlier versions, newest first, and what replaced each (write, patch, delete, restore) |
+| `list_versions` | A site's kept earlier versions, newest first, what replaced each (write, patch, delete, restore), who wrote it and who replaced it |
 | `restore_site` | Puts a kept version back, also after a delete; the current one is kept in turn |
 | `delete_site` | Removes one |
 | `list_themes` | Themes with their one-line signature and their background, text and accent colours per colour scheme |

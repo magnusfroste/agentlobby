@@ -154,7 +154,7 @@ test('the format version is the newest entry in its list of changes', () => {
 // Everything an agent can name: blocks, attributes, fields, frontmatter keys,
 // themes and tools. Wording is left out, so fixing a typo in a description
 // does not count as a new version.
-const SHAPE = '6:ddd15af92b92';
+const SHAPE = '7:ddd15af92b92';
 
 test('the format cannot change without a new version', () => {
   const shape = crypto.createHash('sha256').update(JSON.stringify({

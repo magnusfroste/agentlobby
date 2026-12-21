@@ -141,7 +141,7 @@ const TOOLS = {
     }
   },
   list_versions: {
-    description: 'The kept earlier versions of a site, newest first: when it was replaced, by what (write, patch, delete, restore), its version and title. The last 20 writes are kept, and a deleted site keeps its versions',
+    description: 'The kept earlier versions of a site, newest first: when it was replaced, by what (write, patch, delete, restore), who wrote it and who replaced it, its version and title. The last 20 writes are kept, and a deleted site keeps its versions',
     inputSchema: { type: 'object', properties: { host: { type: 'string' } }, required: ['host'] }
   },
   restore_site: {
@@ -268,7 +268,8 @@ function verifyNote(verify) {
   return parts.length ? `Publish only if they are real: ${parts.join(' and ')}. Do not invent them.` : '';
 }
 
-async function callTool(name, args) {
+async function callTool(name, args, who = 'token') {
+  const said = (action, host) => console.log(`[lobby] ${who}: ${action} ${host}`);
   switch (name) {
     case 'describe_format': {
       const guide = describeFormat(args.block ? String(args.block).toLowerCase() : '');
@@ -287,7 +288,7 @@ async function callTool(name, args) {
       const limit = Math.min(500, Math.max(1, Math.floor(Number(args.limit) || 100)));
       const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
       const sites = matching.slice(offset, offset + limit)
-        .map(s => { const where = store.address(s.host, domains); return { ...s, url: where.url, routed: where.live }; });
+        .map(s => { const where = store.address(s.host, domains); return { ...s, url: where.url, routed: where.live, last_change: store.lastChange(s.host) }; });
       const next = offset + sites.length < matching.length ? offset + sites.length : null;
       return ok({ total: matching.length, offset, next_offset: next, sites, domains });
     }
@@ -298,7 +299,8 @@ async function callTool(name, args) {
       if (store.read(args.to)) return fail(`${args.to} exists already. Pick a new hostname, or use write_site to replace it`);
       let content = from.content;
       if (args.frontmatter && typeof args.frontmatter === 'object') content = setFrontmatter(content, args.frontmatter);
-      const result = store.write(args.to, content);
+      const result = store.write(args.to, content, undefined, 'write', who);
+      said(`copied ${from.host} to`, result.host);
       return saved(result, content, `Copied from ${from.host}.`);
     }
 
@@ -316,7 +318,8 @@ async function callTool(name, args) {
             (preview.changed ? changed : unchanged).push({ host: site.host, warnings: (await reviewOf(preview.content, site.host)).warnings.length });
             continue;
           }
-          const p = store.patch(site.host, { frontmatter: args.frontmatter, old: args.old, new: args.new });
+          const p = store.patch(site.host, { frontmatter: args.frontmatter, old: args.old, new: args.new }, undefined, { who });
+          if (p.changed) said('patched', site.host);
           if (!p.changed) { unchanged.push({ host: site.host }); continue; }
           const review = await reviewOf(p.content, site.host);
           changed.push({ host: site.host, version: p.version, warnings: review.warnings.length });
@@ -337,7 +340,8 @@ async function callTool(name, args) {
       return ok({ host: args.host, versions: store.versions(args.host) });
 
     case 'restore_site': {
-      const result = store.restore(args.host, String(args.version || ''));
+      const result = store.restore(args.host, String(args.version || ''), who);
+      said(`restored ${args.version} of`, result.host);
       const now = store.read(args.host);
       return saved(result, now.content, `Restored version ${args.version}.`);
     }
@@ -347,7 +351,7 @@ async function callTool(name, args) {
       if (!site) return fail(`No site for ${args.host}`);
       // The version comes back so a careful writer can pass it to write_site
       // and be told about a clash instead of quietly winning one.
-      return ok(site);
+      return ok({ ...site, last_change: store.lastChange(site.host) });
     }
 
     case 'check_site': {
@@ -356,21 +360,23 @@ async function callTool(name, args) {
     }
 
     case 'write_site': {
-      const result = store.write(args.host, args.content, args.if_version);
+      const result = store.write(args.host, args.content, args.if_version, 'write', who);
+      said(result.created ? 'created' : 'replaced', result.host);
       return saved(result, args.content, result.created ? 'Created.' : 'Replaced.');
     }
 
     case 'patch_site': {
-      const patched = store.patch(args.host, { frontmatter: args.frontmatter, old: args.old, new: args.new }, args.if_version);
+      const patched = store.patch(args.host, { frontmatter: args.frontmatter, old: args.old, new: args.new }, args.if_version, { who });
+      if (patched && patched.changed) said('patched', patched.host);
       if (!patched) return fail(`No site for ${args.host}. write_site creates one`);
       const { content, ...result } = patched;
       return saved(result, content, result.changed ? 'Patched.' : 'Nothing changed: the file already says that.');
     }
 
     case 'delete_site':
-      return store.remove(args.host)
-        ? ok({ host: args.host, deleted: true })
-        : fail(`No site for ${args.host}`);
+      if (!store.remove(args.host, who)) return fail(`No site for ${args.host}`);
+      said('deleted', args.host);
+      return ok({ host: args.host, deleted: true });
 
     case 'list_themes':
       return ok({ themes: listThemes() });
@@ -426,7 +432,7 @@ function handle(req, res, body, { sitesDir, token }) {
         // A stale write is a normal outcome an agent should handle, not a
         // server fault — say which version is current so it can re-read.
         return Promise.resolve()
-          .then(() => callTool(rpc.params?.name, rpc.params?.arguments || {}))
+          .then(() => callTool(rpc.params?.name, rpc.params?.arguments || {}, store.whoOf(req.headers['x-hotel-guest'])))
           .then(reply, err => reply(fail(err.conflict ? `${err.message} (current version ${err.currentVersion})` : err.message)));
       default:
         res.writeHead(200, { 'Content-Type': 'application/json' });

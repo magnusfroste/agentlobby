@@ -41,11 +41,49 @@ function versionsDir(host) {
   return path.join(sitesDir(), '.versions', host);
 }
 
-function keep(host, content, reason) {
+// Who did it. A guest of an AgentHotel is named by the reception in
+// X-Hotel-Guest; a person in /admin is "admin"; anything else that holds the
+// token is "token". It records, it does not lock: one agent may run the whole
+// lobby, and anyone with the token can still change any page.
+const WHO = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+function whoOf(name) {
+  const n = String(name || '').trim().toLowerCase();
+  return WHO.test(n) ? n : 'token';
+}
+
+// One line per change of a site, in .versions/<host>/log.jsonl: when, what,
+// who, and the version it left. The newest LOG_LINES are kept.
+const LOG_LINES = 200;
+function logChange(host, action, who, version) {
+  const dir = versionsDir(host);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'log.jsonl');
+  fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), action, who: whoOf(who), version: version || null }) + '\n');
+  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+  if (lines.length > LOG_LINES * 2) fs.writeFileSync(file, lines.slice(-LOG_LINES).join('\n') + '\n');
+}
+
+function history(host) {
+  const safe = safeHost(host);
+  if (!safe) return [];
+  const file = path.join(versionsDir(safe), 'log.jsonl');
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+}
+
+// The last change to a page that is there now: { who, at, action }, or null
+// for a page written before authors were kept.
+function lastChange(host) {
+  const h = history(host);
+  const last = h[h.length - 1];
+  return last && last.action !== 'delete' ? { who: last.who, at: last.at, action: last.action } : null;
+}
+
+function keep(host, content, reason, who) {
   const dir = versionsDir(host);
   fs.mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  fs.writeFileSync(path.join(dir, `${stamp}-${versionOf(content)}-${reason}.md`), content);
+  fs.writeFileSync(path.join(dir, `${stamp}-${versionOf(content)}-${reason}-${whoOf(who)}.md`), content);
   const all = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort();
   for (const old of all.slice(0, Math.max(0, all.length - KEEP))) fs.unlinkSync(path.join(dir, old));
 }
@@ -56,24 +94,27 @@ function versions(host) {
   if (!safe) throw new Error('Invalid host');
   const dir = versionsDir(safe);
   if (!fs.existsSync(dir)) return [];
+  const log = history(safe);
+  // Who wrote a version: the newest change that left it.
+  const writer = v => { for (let i = log.length - 1; i >= 0; i--) if (log[i].version === v && log[i].action !== 'delete') return log[i].who; return null; };
   return fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort().reverse().map(f => {
-    const m = /^(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z)-([0-9a-f]{12})-([a-z]+)\.md$/.exec(f);
+    const m = /^(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z)-([0-9a-f]{12})-([a-z]+)(?:-([a-z0-9._-]+))?\.md$/.exec(f);
     if (!m) return null;
     const content = fs.readFileSync(path.join(dir, f), 'utf8');
     const iso = m[1].replace(/T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z/, 'T$1:$2:$3.$4Z');
-    return { version: m[2], replaced: iso, by: m[3], bytes: Buffer.byteLength(content), title: metaOf(content).title || '' };
+    return { version: m[2], replaced: iso, by: m[3], replaced_by: m[4] || null, written_by: writer(m[2]), bytes: Buffer.byteLength(content), title: metaOf(content).title || '' };
   }).filter(Boolean);
 }
 
 // Puts a kept version back, as a write: what is there now is kept in turn, so
 // a restore can itself be undone. Works for a deleted site too.
-function restore(host, version) {
+function restore(host, version, who) {
   const safe = safeHost(host);
   if (!safe) throw new Error('Invalid host');
   const dir = versionsDir(safe);
   const file = fs.existsSync(dir) && fs.readdirSync(dir).sort().reverse().find(f => f.includes(`-${version}-`));
   if (!file) throw new Error(`No kept version ${version} of ${safe}. list_versions shows the ones there are`);
-  return write(safe, fs.readFileSync(path.join(dir, file), 'utf8'), undefined, 'restore');
+  return write(safe, fs.readFileSync(path.join(dir, file), 'utf8'), undefined, 'restore', who);
 }
 
 // The version is a hash of the content, not a timestamp: two writes in the
@@ -126,7 +167,7 @@ function read(host) {
 
 // ifVersion is optional. When given and stale, the write is refused rather
 // than silently overwriting whatever the other writer just saved.
-function write(host, content, ifVersion, reason = 'write') {
+function write(host, content, ifVersion, reason = 'write', who) {
   const safe = safeHost(host);
   if (!safe) throw new Error('Invalid host');
   if (typeof content !== 'string' || !content.trim()) throw new Error('Content must be a non-empty string');
@@ -135,7 +176,7 @@ function write(host, content, ifVersion, reason = 'write') {
   const existed = fs.existsSync(file);
   const before = existed ? fs.readFileSync(file, 'utf8') : null;
   if (ifVersion && existed) refuseIfStale(versionOf(before), ifVersion);
-  if (before !== null && before !== content) keep(safe, before, reason);
+  if (before !== null && before !== content) keep(safe, before, reason, who);
 
   fs.mkdirSync(sitesDir(), { recursive: true });
   // Write beside the target and rename. A reader never sees half a file, and a
@@ -143,6 +184,7 @@ function write(host, content, ifVersion, reason = 'write') {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, content);
   fs.renameSync(tmp, file);
+  if (before !== content) logChange(safe, existed ? reason : (reason === 'write' ? 'create' : reason), who, versionOf(content));
   return { host: safe, created: !existed, bytes: Buffer.byteLength(content), version: versionOf(content) };
 }
 
@@ -168,7 +210,7 @@ function preview(host, change) {
   return patch(host, change, undefined, { dryRun: true });
 }
 
-function patch(host, { frontmatter, old, new: replacement } = {}, ifVersion, { dryRun = false } = {}) {
+function patch(host, { frontmatter, old, new: replacement } = {}, ifVersion, { dryRun = false, who } = {}) {
   const site = read(host);
   if (!site) return null;
   if (ifVersion) refuseIfStale(site.version, ifVersion);
@@ -193,16 +235,17 @@ function patch(host, { frontmatter, old, new: replacement } = {}, ifVersion, { d
 
   if (content === site.content) return { host: site.host, changed: false, bytes: Buffer.byteLength(content), version: site.version, content };
   if (dryRun) return { host: site.host, changed: true, bytes: Buffer.byteLength(content), version: versionOf(content), content };
-  const { created, ...saved } = write(site.host, content, undefined, 'patch');
+  const { created, ...saved } = write(site.host, content, undefined, 'patch', who);
   return { ...saved, changed: true, content };
 }
 
-function remove(host) {
+function remove(host, who) {
   const safe = safeHost(host);
   if (!safe) throw new Error('Invalid host');
   const file = fileFor(safe);
   if (!fs.existsSync(file)) return false;
-  keep(safe, fs.readFileSync(file, 'utf8'), 'delete');
+  keep(safe, fs.readFileSync(file, 'utf8'), 'delete', who);
+  logChange(safe, 'delete', who, null);
   fs.unlinkSync(file);
   return true;
 }
@@ -281,4 +324,4 @@ function fallbackSite() {
   return process.env.DEFAULT_SITE || '';
 }
 
-module.exports = { list, read, write, patch, preview, remove, versions, restore, safeHost, versionOf, sitesDir, configuredDomains, isRouted, lobbyDomain, pathSlug, address, fallbackSite };
+module.exports = { list, read, write, patch, preview, remove, versions, restore, history, lastChange, whoOf, safeHost, versionOf, sitesDir, configuredDomains, isRouted, lobbyDomain, pathSlug, address, fallbackSite };
